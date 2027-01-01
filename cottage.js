@@ -1,17 +1,5 @@
 // Construct room assets in small batches as the player approaches the farmhouse.
-export async function createCottage({
-  pause,
-  T,
-  camera,
-  paint,
-  tex,
-  aura,
-  art,
-  say,
-  report,
-  sleep,
-  foliage,
-}) {
+export async function createCottage({ pause, T, camera, paint, tex, aura, art, say, report, foliage }) {
   const world = new T.Scene(),
     owned = new Set(),
     batches = new Map(),
@@ -661,24 +649,25 @@ export async function createCottage({
   dust.frustumCulled = false;
   world.add(dust);
   let mode = 0,
-    stokedUntil = 0,
-    bedUntil = 0;
-  function lighting(m) {
-    mode = m;
-    sky.intensity = [1.46, 1.27, 0.98][m];
-    sky.color.set([0xfff6ef, 0xffdfdc, 0xabc2ff][m]);
-    sun.intensity = [2.14, 1.83, 0.56][m];
-    sun.color.set([0xffe6bb, 0xffa24f, 0x91abff][m]);
-    view.color.set([0xfffff8, 0xff9961, 0x4866a4][m]);
-    sunPrint.opacity = [0.37, 0.28, 0.065][m];
-    sunPrint.color.set([0xffffee, 0xff8034, 0x659aff][m]);
+    stokedUntil = 0;
+  function lighting({ mood, minutes, mix, color }) {
+    mode = mood;
+    sky.intensity = mix(1.46, 1.27, 0.98);
+    color(sky.color, 0xfff6ef, 0xffdfdc, 0xabc2ff);
+    sun.intensity = mix(2.14, 1.83, 0.56);
+    color(sun.color, 0xffe6bb, 0xffa24f, 0x91abff);
+    color(view.color, 0xfffff8, 0xff9961, 0x4866a4);
+    sunPrint.opacity = mix(0.37, 0.28, 0.065);
+    color(sunPrint.color, 0xffffee, 0xff8034, 0x659aff);
     paneGlow.forEach((o) => {
-      o.material.opacity = [0.49, 0.45, 0.24][m];
-      o.material.color.set([0xffe198, 0xff7a32, 0x6699ff][m]);
+      o.material.opacity = mix(0.49, 0.45, 0.24);
+      color(o.material.color, 0xffe198, 0xff7a32, 0x6699ff);
     });
-    lights.forEach((o) => (o.intensity = [1.12, 3.13, 5.56][m]));
-    const a = ([8, 5.5, 8][m] * pi) / 6;
-    minute.position.set(fx, 2.68 + (m === 1 ? -0.16 : 0.16), -2.961);
+    lights.forEach((o) => (o.intensity = mix(1.12, 3.13, 5.56)));
+    const a = (minutes * pi) / 360,
+      b = (minutes * pi) / 30;
+    minute.position.set(fx + 0.16 * sin(b), 2.68 + 0.16 * cos(b), -2.961);
+    minute.rotation.z = -b;
     hand.scale.set(0.046, 0.26, 0.033);
     hand.position.set(fx + 0.13 * sin(a), 2.68 + 0.13 * cos(a), -2.95);
     hand.rotation.z = -a;
@@ -715,9 +704,7 @@ export async function createCottage({
   }
   return {
     textures: Array.from(owned).filter((o) => o.isTexture),
-    leave() {
-      bedUntil = 0;
-    },
+
     world,
     frame,
     lighting,
@@ -746,22 +733,14 @@ export async function createCottage({
       },
       {
         box: [bx, -1.91, 2.61, 3.85, 1.11],
-        label: '休息',
-        use() {
-          if (performance.now() < bedUntil) {
-            bedUntil = 0;
-            sleep();
-          } else {
-            bedUntil = performance.now() + 3200;
-            say('睡到明天早晨？再操作一次确认');
-          }
-        },
+        label: '小憩',
+        use: () => say('在柔软的被子上歇了一会儿。'),
       },
       { box: [2.52, -3.35, 2.24, 1.18, 1.28], label: '读牧场笔记', use: report },
       {
         box: [0, -3.46, 2, 1.02, 3.1],
         label: '翻种植手册',
-        use: () => say('萝卜 · 播种后浇水，第二天早晨就能收获'),
+        use: () => say('萝卜 · 播种后浇水，过了午夜就能收获'),
       },
       { box: [-2.39, 0.96, 1.87, 1.36, 1.36], label: '喝茶', use: () => say('热茶里有淡淡的桃花香') },
       { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看灶台', use: () => say('灶台上温着一壶桃花茶') },

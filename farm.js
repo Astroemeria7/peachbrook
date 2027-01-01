@@ -250,6 +250,7 @@ async function begin() {
   placeProp(7, -0.72, -1.91, 1.03);
   placeProp(8, 3.69, 1.19, 1.06);
   placeProp(7, 9.29, -1.72, 1.18);
+  placeProp(8, 9.38, -1.01, 1.16);
 
   cottage();
   function grove(x, z, s, rose = false) {
@@ -446,7 +447,7 @@ async function begin() {
     sprout = props[3];
   let day = 1,
     coins = 0,
-    mode = 0;
+    minutes = 480;
   const wetMat = new T.MeshBasicMaterial({
     map: aura,
     color: 0x271327,
@@ -473,13 +474,14 @@ async function begin() {
     let s = JSON.parse(localStorage.getItem(saveKey));
     if (s && s.p.length === 20) {
       day = s.day;
+      if (Number.isFinite(s.minutes) && s.minutes >= 0 && s.minutes < 1440) minutes = s.minutes;
       coins = s.coins;
       plots.forEach((q, i) => (q.state = s.p[i]));
     }
   } catch {}
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ day, coins, p: plots.map((q) => q.state) }));
+      localStorage.setItem(saveKey, JSON.stringify({ day, coins, minutes, p: plots.map((q) => q.state) }));
     } catch {}
   }
   function updatePlants() {
@@ -661,28 +663,42 @@ void main(){
     scene.add(l);
     return l;
   });
+  // One real, visible second per game minute. All three scenes share the same clock.
+  let mood = 0;
+  const tint = new T.Color();
+  function mix(noon, dusk, night) {
+    return mood <= 1 ? noon + (dusk - noon) * mood : dusk + (night - dusk) * (mood - 1);
+  }
+  function color(out, noon, dusk, night) {
+    return out
+      .set(mood <= 1 ? noon : dusk)
+      .lerp(tint.set(mood <= 1 ? dusk : night), mood <= 1 ? mood : mood - 1);
+  }
+  const light = { minutes, mix, color, mood };
   function refreshTime() {
-    invalidateLighting();
-    pools.forEach((l) => (l.intensity = [0, 1.25, 4.6][mode]));
-    const row = [
-      [0xffe3bb, 2.66, 0xe3edff, 1.07, 1, '☀', '08:00'],
-      [0xffa85a, 2.98, 0xffd6df, 0.98, 0.63, '◒', '17:30'],
-      [0x829aff, 0.6, 0x99bcff, 0.88, 0.2, '☾', '20:00'],
-    ][mode];
-    dayLight.color.set(row[0]);
-    dayLight.intensity = row[1];
-    dayLight.position.set(-9, [13, 6, 11][mode], 6);
-    scene.fog.color.set([0xffe7bd, 0xf9a082, 0x414a77][mode]);
-    sky.color.set(row[2]);
-    sky.intensity = row[3];
-    waterMat.uniforms.dim.value = row[4];
-    fx.uniforms.mood.value = mode;
-    hero.userData.sun(mode);
-    active?.lighting?.(mode);
-    lights.forEach((l) => (l.material.opacity = [0.16, 0.4, 0.64][mode]));
-    $('clock').textContent = '春 ' + day + ' 日　' + row[6];
+    const ramp = (a, b) => {
+      const f = Math.max(0, Math.min(1, (minutes - a) / (b - a)));
+      return f * f * (3 - 2 * f);
+    };
+    mood = 2 - ramp(300, 370) - ramp(370, 480) + ramp(960, 1080) + ramp(1080, 1200);
+    light.minutes = minutes;
+    light.mood = mood;
+    pools.forEach((l) => (l.intensity = mix(0, 1.25, 4.6)));
+    color(dayLight.color, 0xffe3bb, 0xffa85a, 0x829aff);
+    dayLight.intensity = mix(2.66, 2.98, 0.6);
+    dayLight.position.set(-9, mix(13, 6, 11), 6);
+    color(scene.fog.color, 0xffe7bd, 0xf9a082, 0x414a77);
+    color(sky.color, 0xe3edff, 0xffd6df, 0x99bcff);
+    sky.intensity = mix(1.07, 0.98, 0.88);
+    waterMat.uniforms.dim.value = mix(1, 0.63, 0.2);
+    fx.uniforms.mood.value = mood;
+    hero.userData.sun(Math.round(mood));
+    active?.lighting?.(light);
+    lights.forEach((l) => (l.material.opacity = mix(0.16, 0.4, 0.64)));
+    const pad = (n) => String(Math.floor(n)).padStart(2, '0');
+    $('clock').textContent = '春 ' + day + ' 日　' + pad(minutes / 60) + ':' + pad(minutes % 60);
     $('money').textContent = coins + ' G';
-    $('sun').textContent = row[5];
+    $('sun').textContent = mood < 0.45 ? '☀' : mood < 1.52 ? '◒' : '☾';
   }
   refreshTime();
   let timer;
@@ -692,20 +708,39 @@ void main(){
     clearTimeout(timer);
     timer = setTimeout(() => ($('msg').style.opacity = '0'), 1980);
   }
-  function next() {
-    if (crossing || hero.userData.busy()) return;
-    mode = (mode + 1) % 3;
-    if (!mode) {
-      day++;
-      plots.forEach((p) => {
-        if (p.state === 2) p.state = 3;
-      });
+  let clockStamp;
+  function tickClock(ms) {
+    if (document.hidden) {
+      clockStamp = undefined;
+      return;
+    }
+    const dt = clockStamp === undefined ? 0 : Math.max(0, (ms - clockStamp) / 1000);
+    clockStamp = ms;
+    const prior = Math.floor(minutes);
+    minutes += dt;
+    if (minutes >= 1440) {
+      day += Math.floor(minutes / 1440);
+      minutes %= 1440;
+      let grown = 0;
+      for (const plot of plots)
+        if (plot.state === 2) {
+          plot.state = 3;
+          grown++;
+        }
       updatePlants();
       save();
-      say('新的一天 · 浇过水的萝卜成熟了');
+      say(grown ? '新的一天 · ' + grown + ' 棵萝卜成熟了' : '新的一天 · 春 ' + day + ' 日');
     }
-    refreshTime();
+    if (prior !== Math.floor(minutes)) {
+      refreshTime();
+      if (Math.floor(minutes) % 15 === 0) save();
+    }
   }
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => {
+    clockStamp = undefined;
+    if (document.hidden) save();
+  });
   const keys = new Set(),
     p = hero.position;
   let joy = null,
@@ -739,7 +774,7 @@ void main(){
   }
   function tend(q) {
     if (!q) {
-      say('左上方台阶通往农舍 · 靠近菜地可耕作');
+      say('向右过桥去溪桥镇 · 左上方台阶通往农舍');
       return;
     }
     const stage = q.state;
@@ -748,7 +783,7 @@ void main(){
       coins += 10;
       q.state = 0;
       setTimeout(() => say('收获萝卜　+10 G'), 520);
-    } else if (q.state === 2) say('已浇水 · 点击时间到第二天收获');
+    } else if (q.state === 2) say('已浇水 · 明天就能收获');
     else {
       q.state++;
       say(q.state === 1 ? '播下了萝卜种子 · 再按一次浇水' : '浇好水了 · 明天来收获');
@@ -757,7 +792,7 @@ void main(){
     refreshTime();
   }
   $('act').onclick = act;
-  $('time').onclick = next;
+
   $('help').onclick = () => say(active.help);
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -770,7 +805,7 @@ void main(){
     if (/^(Arrow|Key[WASD])/.test(e.code)) mouse = null;
     keys.add(e.code);
     if (e.code === 'KeyF') $('fps').hidden = !$('fps').hidden;
-    if (e.code === 'KeyT') next();
+
     if (e.code === 'KeyE' || e.code === 'Space') act();
     if (e.code === 'KeyH') document.body.classList.toggle('hide');
   });
@@ -968,7 +1003,7 @@ void main(){
     petals.instanceMatrix.needsUpdate = true;
     waterMat.uniforms.t.value = t;
     fireflies.forEach((fire, i) => {
-      fire.visible = mode !== 0;
+      fire.visible = mood > 0.01;
       if (!fire.visible) return;
       const f = t * 0.72 + i * 2.63,
         a = 0.5 + 0.5 * sin(f * 2.91);
@@ -978,7 +1013,7 @@ void main(){
         fire.userData.z + 0.36 * sin(f),
       );
       fire.scale.setScalar(0.098 + 0.14 * a);
-      fire.material.opacity = a * (mode === 2 ? 1 : 0.48);
+      fire.material.opacity = a * mix(0, 0.48, 1);
     });
     // The water shader still animates every frame, including between mirror updates.
     const moving = running || Math.abs(followX - p.x) + Math.abs(followZ - p.z) > 0.04;
@@ -997,7 +1032,7 @@ void main(){
     walk,
     frame: farmFrame,
     objects: [],
-    help: '拖动走路 · 轻点身旁菜地、小鸡或农舍的门',
+    help: '拖动走路 · 往右过桥进镇，左上方台阶回家',
     doors: [
       {
         x: -3.58,
@@ -1009,6 +1044,20 @@ void main(){
         label: '进屋',
         to: 'cottage',
         arrival: [0, 2.86, 2],
+        preload: 3.72,
+      },
+      {
+        x: 9.39,
+        z: 0,
+        axis: 'x',
+        width: 0.95,
+        edge: 9.66,
+        sign: 1,
+        box: [9.36, -0.1, 1.58, 2.45, 1.16],
+        label: '去溪桥镇',
+        to: 'town',
+        arrival: [-10.48, 0, 1],
+        preload: 6.1,
       },
     ],
     floor: (x, z) =>
@@ -1025,19 +1074,18 @@ void main(){
   active = farm;
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  // Keep one nearby room warm. The same promise handles a sprint or a click during preparation.
+  // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  let retry = 0,
-    preparing = null,
-    cached = null,
-    expires = 0,
-    nearHouse = false;
-  async function prepareCottage() {
+  const scenes = {
+    cottage: { load: (suffix) => import('./cottage.js?v=5' + suffix), create: 'createCottage' },
+    town: { load: (suffix) => import('./town.js?v=1' + suffix), create: 'createTown' },
+  };
+  async function prepareScene(slot) {
     let timeout;
-    let room;
+    let module;
     try {
-      room = await Promise.race([
-        import('./cottage.js?v=4' + (retry ? '&retry=' + retry : '')),
+      module = await Promise.race([
+        slot.load(slot.retry ? '&retry=' + slot.retry : ''),
         new Promise(
           (_, reject) => (timeout = setTimeout(() => reject(new Error('Scene request timed out')), 12000)),
         ),
@@ -1046,7 +1094,7 @@ void main(){
       clearTimeout(timeout);
     }
     await nextFrame();
-    const built = await room.createCottage({
+    const built = await module[slot.create]({
       pause: nextFrame,
       T,
       camera,
@@ -1055,10 +1103,6 @@ void main(){
       aura,
       art,
       say,
-      sleep: () => {
-        mode = 2;
-        next();
-      },
       report: () =>
         say(
           '牧场笔记 · 已浇水 ' +
@@ -1068,10 +1112,23 @@ void main(){
             ' 块',
         ),
       foliage: [shrub, lupine, daisy, moss],
+      outside: {
+        blossom,
+        canopy,
+        boards,
+        tiles,
+        wall,
+        glass,
+        props,
+        footprint,
+        sky,
+        dayLight,
+        fog: scene.fog,
+      },
     });
     try {
       await warmRoom(built);
-      cached = built;
+      slot.cached = built;
       return built;
     } catch (error) {
       built.dispose();
@@ -1089,7 +1146,7 @@ void main(){
     preview.updateProjectionMatrix();
     scene.add(fill);
     try {
-      room.lighting(mode);
+      room.lighting(light);
       await nextFrame();
       let slice = performance.now();
       for (const texture of room.textures) {
@@ -1150,37 +1207,62 @@ void main(){
       renderer.setRenderTarget(saved);
     }
   }
-  function getCottage() {
-    if (cached) return Promise.resolve(cached);
-    if (!preparing)
-      preparing = prepareCottage()
+  function destination(id) {
+    window.peachMusic?.prepare(id);
+    if (id === 'farm') return Promise.resolve(farm);
+    const slot = scenes[id];
+    if (slot.cached) return Promise.resolve(slot.cached);
+    if (!slot.preparing)
+      slot.preparing = prepareScene(slot)
         .catch((error) => {
-          retry++;
+          slot.retry = (slot.retry || 0) + 1;
           throw error;
         })
         .finally(() => {
-          preparing = null;
+          slot.preparing = null;
         });
-    return preparing;
+    return slot.preparing;
   }
   function updateProximity(t) {
-    const door = farm.doors[0],
-      distance = Math.hypot(p.x - door.x, p.z - door.z);
-    if (!nearHouse && distance < 3.72) {
-      nearHouse = true;
-      // Foreground travel retries a failed speculative load.
-      getCottage().catch(() => {});
-    }
-    if (distance > 4.5) nearHouse = false;
-    if (distance <= 4.5) expires = t + cacheSeconds;
-    if (cached && t > expires) {
-      cached.dispose();
-      cached = null;
+    for (const door of farm.doors) {
+      const slot = scenes[door.to];
+      if (slot.cached === active) {
+        slot.expires = t + cacheSeconds;
+        continue;
+      }
+      const distance = active === farm ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity;
+      if (!slot.near && distance < door.preload) {
+        slot.near = true;
+        destination(door.to).catch(() => {});
+      }
+      if (distance > door.preload + 0.65) slot.near = false;
+      else slot.expires = t + cacheSeconds;
+      if (slot.cached && t > slot.expires) {
+        slot.cached.dispose();
+        window.peachMusic?.release(door.to);
+        slot.cached = null;
+      }
     }
   }
-  const destinations = { farm: () => farm, cottage: getCottage };
   function atDoor() {
-    return active.doors.find((d) => Math.abs(p.x - d.x) < d.width + 0.24 && Math.abs(p.z - d.z) < 0.85);
+    return active.doors.find((d) => {
+      const alongX = d.axis === 'x';
+      return (
+        Math.abs(alongX ? p.z - d.z : p.x - d.x) < d.width + 0.24 &&
+        Math.abs(alongX ? p.x - d.x : p.z - d.z) < 0.85
+      );
+    });
+  }
+  function passing(door, x, z) {
+    const side = door.axis === 'x',
+      forward = side ? x : z,
+      transverse = side ? z : x;
+    return (
+      forward * door.sign > 0 &&
+      Math.abs(forward) >= Math.abs(transverse) &&
+      Math.abs(side ? p.z - door.z : p.x - door.x) < door.width &&
+      ((side ? p.x : p.z) - door.edge) * door.sign >= 0
+    );
   }
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function travel(door) {
@@ -1193,14 +1275,15 @@ void main(){
     let timeout;
     try {
       // Slow networks keep the animated farm on screen. Never fade out to a loading screen.
-      timeout = setTimeout(() => say('正在打开农舍…'), 300);
-      const nextScene = await destinations[door.to]();
+      timeout = setTimeout(() => say(door.to === 'town' ? '正在前往溪桥镇…' : '正在打开农舍…'), 300);
+      const nextScene = await destination(door.to);
       clearTimeout(timeout);
       fade.classList.add('closed');
       await delay(120);
       const previous = active;
       selectBudget(door.to);
       active = nextScene;
+      window.peachMusic?.select(door.to);
       active.world.add(hero);
       const [x, z, facing] = door.arrival;
       p.set(x, active.floor(x, z), z);
@@ -1216,7 +1299,7 @@ void main(){
       refreshTime();
       $('msg').style.opacity = '0';
       previous.leave?.();
-      expires = elapsed + cacheSeconds;
+
       await nextFrame();
       await nextFrame();
     } catch (error) {
@@ -1233,6 +1316,7 @@ void main(){
   }
   function step(ms) {
     monitor(ms);
+    tickClock(ms);
     let dt = Math.min(0.08, (ms - last) / 1000);
     last = ms;
     let t = (elapsed += dt);
@@ -1255,23 +1339,26 @@ void main(){
     hero.userData.pose(t, dt, dir, running);
     followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
     followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
-    if (active === farm && !crossing) updateProximity(t);
+    if (!crossing) updateProximity(t);
     const action = active.frame(t, running, followX, followZ);
     const door = atDoor();
-    if (active !== farm) near = active.objects.find(within);
+    if (active !== farm) {
+      near = null;
+      let best = Infinity;
+      for (const obj of active.objects)
+        if (within(obj)) {
+          const distance = Math.hypot(obj.box[0] - p.x, obj.box[1] - p.z);
+          if (distance < best) {
+            near = obj;
+            best = distance;
+          }
+        }
+    }
     camera.updateMatrixWorld();
     hover();
     const label = door?.label ?? near?.label ?? action;
     if ($('verb').textContent !== label) $('verb').textContent = label;
-    if (
-      door &&
-      running &&
-      z * door.sign > 0 &&
-      Math.abs(z) >= Math.abs(x) &&
-      Math.abs(p.x - door.x) < door.width &&
-      (p.z - door.edge) * door.sign >= 0
-    )
-      travel(door);
+    if (door && running && passing(door, x, z)) travel(door);
     // Stagger the two expensive offscreen passes during movement.
     const refresh = running || hero.userData.busy() ? 0.031 + budget.level * 0.008 : 0.15;
     if (t - shadowAt >= refresh && (t !== mirrorAt || t - shadowAt > refresh + 0.018)) {
