@@ -303,6 +303,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="market.css?v=1" />
   <output id="fps" hidden>… FPS</output>
   <div id="hover" hidden></div>
   <div id="fade" aria-hidden="true"></div>
@@ -330,13 +331,53 @@
   <footer>
     <div class="controls">
       <button id="music" aria-label="开启音乐" title="音乐 M" aria-pressed="false">♫</button
+      ><button id="bag" title="背包 (B)" aria-label="背包" aria-haspopup="dialog">
+        <svg
+          viewBox="0 0 24 24"
+          width="21"
+          height="21"
+          fill="#c47c3b"
+          stroke="#ffdfa0"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        >
+          <path d="M9 6V3Q12 1 15 3V6" fill="none" />
+          <rect x="4" y="5" width="16" height="16" rx="5" />
+          <rect x="6.5" y="13" width="11" height="6" rx="1.6" fill="#854628" />
+          <path d="M9 9h6M12 13v2" />
+        </svg>
+        <span>背包</span></button
       ><span id="keys"><kbd>WASD</kbd>移动　左键互动　<kbd>H</kbd>隐藏</span><button id="help">操作</button>
     </div>
     <button id="act"><kbd>E</kbd><span id="verb">互动</span></button>
   </footer>
+  <dialog id="market" aria-labelledby="storeName">
+    <div class="shopHead">
+      <div>
+        <small id="clerk"></small>
+        <h2 id="storeName"></h2>
+      </div>
+      <strong id="wallet"></strong>
+      <button id="leave" aria-label="关闭" title="关闭 (Esc)">×</button>
+    </div>
+    <div id="choices">
+      <button data-page="chat">交谈</button><button data-page="buy">购买</button
+      ><button data-page="sell">出售</button>
+    </div>
+    <div id="stock"></div>
+    <div id="basket" hidden>
+      <div class="amount">
+        <button aria-label="减少数量" id="less">−</button><b id="quantity"></b
+        ><button aria-label="增加数量" id="more">＋</button><button id="all">最大</button>
+      </div>
+      <button id="trade"></button>
+    </div>
+    <div id="receipt" role="status"></div>
+  </dialog>
+  <script src="market.js?v=1"></script>
   <script src="music.js?v=1"></script>
   <script src="three.min.js"></script>
   <script src="art.js?v=2"></script>
   <script src="farmer.js"></script>
-  <script src="farm.js?v=6"></script>
+  <script src="farm.js?v=7"></script>
 </html>

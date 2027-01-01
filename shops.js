@@ -271,7 +271,7 @@ export async function furnishShop(k) {
     }
     cake(-2.06, 0.95, 0.41, 1.16);
     lamp(-1.333, 0.95, 0.02, 0.78);
-    inspect(-3.47, 0.41, 4.93, 1.39, 1.61, '看菜单', '蜂蜜面包 · 奶油卷 · 桃子派');
+    addKeeper(k, room, -2.97, -1.49, [-3.47, 0.41, 4.93, 1.39, 1.61]);
     table(4.22, -0.83, 3.55, 0.86, 1.24);
     ball(milk, 3.66, 0.91, -0.88, 1.25, 0.133, 0.739);
     for (const d of [0.112, 0.248])
@@ -398,7 +398,7 @@ export async function furnishShop(k) {
       box(leaf, x, 0.924, -0.5, 0.042, 0.032, 0.74, 0, -0.61);
       bloom(x + 0.23, 0.99, -0.82, 0.67, colors[i]);
     }
-    inspect(4.18, -0.53, 3.97, 1.38, 1.86, '查看', '一束待包好的春花。');
+
     for (const s of [-1, 1]) {
       const x = 4.97 * s;
       stand(x, 2.59, 2.89, 0.98, 0.47);
@@ -579,5 +579,116 @@ export async function furnishShop(k) {
     inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '西边是面包房，东边是花舍。');
     inspect(4.81, -1.09, 2.72, 0.42, 2.14, '读公告', '请爱护广场的花木。');
   }
+  if (flower) addKeeper(k, room, 3.61, -2.035, [4.18, -0.53, 3.97, 1.38, 1.86]);
   return room;
+}
+
+// A single instanced draw for a shopkeeper. Hands, face and accessories move with the greeting.
+function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, counter) {
+  const baker = id === 'bakery',
+    scale = 1.15;
+  const body = [x, z, 1, 0.71, baker ? 2.08 : 1.88];
+  const person = { merchant: id, baker, x, z, height: body[4] + 0.04, wave: -10, targets: [body, counter] };
+  for (const box of person.targets) room.objects.push({ person, box, merchant: true, label: '店主' });
+  block(x, z, 0.56, 0.46);
+  shadow(x, z, 1.4, 0.91);
+  const mesh = own(new T.InstancedMesh(sphere, own(new T.MeshLambertMaterial()), 64));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  world.add(mesh);
+  const pivot = new T.Object3D(),
+    tint = new T.Color();
+  const hair = baker ? 0x8b4123 : 0x532f31,
+    cloth = baker ? 0xb13e2c : 0x267d73,
+    skin = 0xffbe89,
+    ivory = 0xfff1ce;
+  const { sin, cos } = Math;
+  let count,
+    painted = false;
+  function piece(color, dx, y, dz, w, h, d, a = 0) {
+    pivot.position.set(x + dx * scale, y * scale, z + dz * scale);
+    pivot.rotation.set(0, 0, a);
+    pivot.scale.set(w * scale, h * scale, d * scale);
+    pivot.updateMatrix();
+    mesh.setMatrixAt(count, pivot.matrix);
+    if (!painted) mesh.setColorAt(count, tint.set(color));
+    count++;
+  }
+  function pose(t) {
+    count = 0;
+    const since = performance.now() / 1000 - person.wave;
+    const greet = Math.max(0, Math.min(1, 4 * since, 4 * (1.45 - since)));
+    const y = 1.035 + 0.018 * sin(2.63 * t) - 0.042 * greet;
+    const eye = 0.119 * (1 - 0.935 * Math.pow(Math.max(0, cos(t * 1.28)), 94));
+    for (const s of [-1, 1]) piece(0x4c2822, 0.128 * s, 0.131, 0.055, 0.224, 0.26, 0.289);
+    piece(cloth, 0, y - 0.483, 0, 0.605, 0.726, 0.476);
+    piece(ivory, 0, y - 0.511, 0.147, 0.432, 0.496, 0.242);
+    piece(hair, 0, y + 0.111, -0.066, 0.842, 0.814, 0.756);
+    piece(skin, 0, y, 0.082, 0.754, 0.664, 0.644);
+    for (const s of [-1, 1]) {
+      const f = s > 0 ? greet : 0;
+      piece(
+        ivory,
+        s * (0.276 + 0.102 * f),
+        y - 0.415 + 0.129 * f,
+        0.073,
+        0.197,
+        0.357,
+        0.23,
+        s * (0.25 + f * 1.05),
+      );
+      piece(
+        skin,
+        s * (0.317 + (0.173 + 0.047 * sin(18 * since)) * f),
+        y - 0.56 + 0.424 * f,
+        0.195,
+        0.175,
+        0.19,
+        0.18,
+      );
+      piece(hair, 0.249 * s, y + 0.209, 0.267, 0.292, 0.262, 0.221, s * 0.524);
+      piece(0x301a24, 0.132 * s, y + 0.028, 0.388, 0.073, eye, 0.052);
+      piece(0xfff7cb, 0.132 * s, y + 0.04 + eye * 0.17, 0.414, 0.023, 0.27 * eye, 0.012);
+      piece(0xec8064, 0.216 * s, y - 0.055, 0.342, 0.102, 0.054, 0.05);
+      if (!baker) {
+        for (let j = 0; j < 3; j++)
+          piece(hair, s * (0.36 - 0.022 * j), y + 0.061 - 0.146 * j, 0.093, 0.181 - j * 0.026, 0.224, 0.236);
+        piece(0xffbf39, s * 0.316, y - 0.282, 0.111, 0.137, 0.08, 0.156);
+      }
+    }
+    piece(0x762b27, 0, y - 0.083, 0.397, 0.085, 0.026 + 0.039 * greet, 0.026);
+    piece(hair, -0.031, y + 0.284, 0.276, 0.474, 0.201, 0.251, 0.206);
+    if (baker) {
+      piece(ivory, 0, y + 0.367, 0, 0.873, 0.262, 0.755);
+      for (let i = -1; i <= 1; i++)
+        piece(0xfff4db, i * 0.24, y + 0.535 - 0.05 * Math.abs(i), 0, 0.475, 0.441, 0.624);
+      piece(cloth, 0, y - 0.311, 0.247, 0.255, 0.106, 0.102);
+    } else {
+      piece(hair, 0, y + 0.317, 0, 0.779, 0.38, 0.709);
+      for (let i = -2; i <= 2; i++) {
+        const dx = i * 0.143,
+          dy = y + 0.419 - 0.024 * i * i;
+        for (let j = 0; j < 5; j++)
+          piece(
+            i % 2 ? 0xff838e : ivory,
+            dx + 0.056 * cos(j * 1.257),
+            dy + 0.056 * sin(j * 1.257),
+            0.28,
+            0.091,
+            0.096,
+            0.096,
+          );
+        piece(0xfaa934, dx, dy, 0.327, 0.081, 0.081, 0.073);
+      }
+    }
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+    painted = true;
+  }
+  pose(0);
+  const animate = room.frame;
+  room.frame = (t, ...args) => {
+    animate?.(t, ...args);
+    pose(t);
+  };
 }

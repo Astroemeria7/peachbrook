@@ -447,6 +447,7 @@ async function begin() {
     sprout = props[3];
   let day = 1,
     coins = 0,
+    bag = PeachMarket.inventory(),
     minutes = 480;
   const wetMat = new T.MeshBasicMaterial({
     map: aura,
@@ -475,14 +476,21 @@ async function begin() {
     if (s && s.p.length === 20) {
       day = s.day;
       if (Number.isFinite(s.minutes) && s.minutes >= 0 && s.minutes < 1440) minutes = s.minutes;
-      coins = s.coins;
+      if (Number.isSafeInteger(s.coins) && s.coins >= 0) coins = s.coins;
+      bag = PeachMarket.inventory(s.bag);
       plots.forEach((q, i) => (q.state = s.p[i]));
     }
   } catch {}
   function save() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ day, coins, minutes, p: plots.map((q) => q.state) }));
-    } catch {}
+      localStorage.setItem(
+        saveKey,
+        JSON.stringify({ day, coins, minutes, bag, p: plots.map((q) => q.state) }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
   function updatePlants() {
     for (let q of plots) {
@@ -720,13 +728,13 @@ void main(){
     $('words').textContent = words;
     bubble.hidden = false;
     positionBubble();
-    speechTimer = setTimeout(hush, 4300);
+    if (!person.merchant) speechTimer = setTimeout(hush, 4300);
   }
   function positionBubble() {
     if (!speaking) return;
     const { x, z, baker } = speaking;
-    if (Math.hypot(p.x - x, p.z - z) > 3.25) return hush();
-    anchor.set(x, baker ? 1.94 : 1.54, z).project(camera);
+    if (!speaking.merchant && Math.hypot(p.x - x, p.z - z) > 3.25) return hush();
+    anchor.set(x, speaking.height ?? (baker ? 1.94 : 1.54), z).project(camera);
     const sx = ((1 + anchor.x) * innerWidth) / 2,
       sy = ((1 - anchor.y) * innerHeight) / 2;
     const w = bubble.offsetWidth,
@@ -749,7 +757,7 @@ void main(){
   }
   let clockStamp;
   function tickClock(ms) {
-    if (document.hidden) {
+    if (document.hidden || market.isOpen()) {
       clockStamp = undefined;
       return;
     }
@@ -803,8 +811,26 @@ void main(){
   );
   ring.rotation.x = -Math.PI / 2;
   scene.add(ring);
+  const market = PeachMarket.create({
+    speak,
+    hush,
+    ready: () => !crossing && !hero.userData.busy(),
+    lock() {
+      keys.clear();
+      tapped = joy = mouse = null;
+      hoverTag.hidden = true;
+      $('msg').style.opacity = '0';
+    },
+    wallet: () => ({ coins, bag }),
+    commit(next) {
+      coins = next.coins;
+      bag = next.bag;
+      refreshTime();
+      return save();
+    },
+  });
   function act() {
-    if (crossing || hero.userData.busy()) return;
+    if (market.isOpen() || crossing || hero.userData.busy()) return;
     const door = atDoor();
     if (door) return travel(door);
     if (active === farm) tend(near);
@@ -819,9 +845,9 @@ void main(){
     const stage = q.state;
     if (stage !== 2) hero.userData.perform(stage, q.m.position, () => updatePlants());
     if (q.state === 3) {
-      coins += 10;
+      bag.turnip++;
       q.state = 0;
-      setTimeout(() => say('收获萝卜　+10 G'), 520);
+      setTimeout(() => say('萝卜　+1'), 520);
     } else if (q.state === 2) say('已浇水');
     else {
       q.state++;
@@ -839,6 +865,11 @@ void main(){
       document.getElementById('music').click();
       return;
     }
+    if (!e.repeat && e.code === 'KeyB') {
+      market.toggleBag();
+      return;
+    }
+    if (market.isOpen()) return;
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (crossing || e.repeat) return;
     if (/^(Arrow|Key[WASD])/.test(e.code)) mouse = null;
@@ -902,6 +933,13 @@ void main(){
   }
   function within(obj) {
     if (obj.to) return atDoor() === obj;
+    if (obj.merchant) {
+      // Either the clerk or the counter directly in front of that clerk is in reach.
+      return obj.person.targets.some(
+        ([x, z, w, d]) =>
+          Math.hypot(Math.max(0, Math.abs(p.x - x) - w / 2), Math.max(0, Math.abs(p.z - z) - d / 2)) <= 1.04,
+      );
+    }
     if (obj.box) {
       const [x, z, w, d] = obj.box;
       return (
@@ -915,16 +953,18 @@ void main(){
     return obj.label ?? (obj.m ? verbs[obj.state] : '抚摸');
   }
   function use(obj) {
-    if (!obj || crossing || hero.userData.busy()) return;
+    if (market.isOpen() || !obj || crossing || hero.userData.busy()) return;
     if (!within(obj)) return say('靠近些');
     if (obj.to) return travel(obj);
+    if (obj.merchant) return market.visit(obj.person);
     if (obj.m) return tend(obj);
     if (obj.use) return obj.use();
     obj.userData.petted = elapsed;
     say('小鸡很开心！');
   }
   function hover() {
-    const obj = mouse && !crossing && !hero.userData.busy() ? pickTarget(mouse.x, mouse.y) : null;
+    const obj =
+      mouse && !market.isOpen() && !crossing && !hero.userData.busy() ? pickTarget(mouse.x, mouse.y) : null;
     const ok = obj && within(obj);
     canvas.style.cursor = obj ? (ok ? 'pointer' : 'not-allowed') : '';
     const show = !!obj && (!speaking || obj.person !== speaking);
@@ -943,7 +983,7 @@ void main(){
     }
   }
   canvas.onpointerdown = (e) => {
-    if (crossing || !e.isPrimary || e.button !== 0) return;
+    if (market.isOpen() || crossing || !e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     const x = e.clientX,
       y = e.clientY;
@@ -1119,7 +1159,7 @@ void main(){
   const cacheSeconds = 20;
   const interior = (suffix) => import('./cottage.js?v=6' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=1' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=2' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
   const scenes = {
@@ -1330,7 +1370,7 @@ void main(){
   }
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function travel(door) {
-    if (crossing || hero.userData.busy()) return;
+    if (market.isOpen() || crossing || hero.userData.busy()) return;
     crossing = true;
     hush();
     keys.clear();
@@ -1392,7 +1432,7 @@ void main(){
       x = joy.u;
       z = joy.v;
     }
-    let len = crossing || hero.userData.busy() ? 0 : Math.hypot(x, z),
+    let len = market.isOpen() || crossing || hero.userData.busy() ? 0 : Math.hypot(x, z),
       running = !!len;
     if (len) {
       dir = Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2;
