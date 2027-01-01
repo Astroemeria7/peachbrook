@@ -991,7 +991,7 @@ void main(){
     return action;
   }
 
-  // Only the active scene receives movement, actions and a render pass.
+  // Input and the visible frame always belong to the active scene.
   const farm = {
     world: scene,
     walk,
@@ -1023,47 +1023,162 @@ void main(){
           : 0,
   };
   active = farm;
-  let retry = 0;
-  const destinations = {
-    farm: () => () => farm,
-    cottage: async () => {
-      let timeout;
-      let room;
-      try {
-        room = await Promise.race([
-          import('./cottage.js?v=3' + (retry ? '&retry=' + retry : '')),
-          new Promise(
-            (_, reject) => (timeout = setTimeout(() => reject(new Error('Scene request timed out')), 12000)),
-          ),
-        ]);
-      } finally {
-        clearTimeout(timeout);
+
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  // Keep one nearby room warm. The same promise handles a sprint or a click during preparation.
+  const cacheSeconds = 20;
+  let retry = 0,
+    preparing = null,
+    cached = null,
+    expires = 0,
+    nearHouse = false;
+  async function prepareCottage() {
+    let timeout;
+    let room;
+    try {
+      room = await Promise.race([
+        import('./cottage.js?v=4' + (retry ? '&retry=' + retry : '')),
+        new Promise(
+          (_, reject) => (timeout = setTimeout(() => reject(new Error('Scene request timed out')), 12000)),
+        ),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+    await nextFrame();
+    const built = await room.createCottage({
+      pause: nextFrame,
+      T,
+      camera,
+      paint,
+      tex,
+      aura,
+      art,
+      say,
+      sleep: () => {
+        mode = 2;
+        next();
+      },
+      report: () =>
+        say(
+          '牧场笔记 · 已浇水 ' +
+            plots.filter((q) => q.state === 2).length +
+            ' 块，待收获 ' +
+            plots.filter((q) => q.state === 3).length +
+            ' 块',
+        ),
+      foliage: [shrub, lupine, daisy, moss],
+    });
+    try {
+      await warmRoom(built);
+      cached = built;
+      return built;
+    } catch (error) {
+      built.dispose();
+      throw error;
+    }
+  }
+  // Match the farmer's fill light without taking the actual player out of the farm.
+  async function warmRoom(room) {
+    const scene = room.world,
+      fill = new T.PointLight(0xffe1b6, 0, 1.83, 1.3);
+    const preview = camera.clone();
+    preview.fov = room.fov(preview.aspect);
+    preview.position.set(0.91, 16.2, 21.35);
+    preview.lookAt(0, 1.19, 0);
+    preview.updateProjectionMatrix();
+    scene.add(fill);
+    try {
+      room.lighting(mode);
+      await nextFrame();
+      let slice = performance.now();
+      for (const texture of room.textures) {
+        renderer.initTexture(texture);
+        if (performance.now() - slice >= 2) {
+          await nextFrame();
+          slice = performance.now();
+        }
       }
-      return () =>
-        room.createCottage({
-          T,
-          camera,
-          paint,
-          tex,
-          aura,
-          art,
-          say,
-          sleep: () => {
-            mode = 2;
-            next();
-          },
-          report: () =>
-            say(
-              '牧场笔记 · 已浇水 ' +
-                plots.filter((q) => q.state === 2).length +
-                ' 块，待收获 ' +
-                plots.filter((q) => q.state === 3).length +
-                ' 块',
-            ),
-          foliage: [shrub, lupine, daisy, moss],
+      await nextFrame();
+      // Compile against the same linear target as the main scene. Some drivers
+      // still finish the pipeline on the first draw, so spread that work too.
+      const meshes = scene.children.filter((obj) => obj.material && obj.visible);
+      const seen = new Set();
+      try {
+        for (const obj of meshes) obj.visible = false;
+        for (let i = 0; i < meshes.length; i += 8) {
+          const group = meshes.slice(i, i + 8);
+          const saved = renderer.getRenderTarget(),
+            jobs = [];
+          try {
+            renderer.setRenderTarget(target);
+            for (const obj of group) {
+              obj.visible = true;
+              if (seen.has(obj.material)) continue;
+              seen.add(obj.material);
+              jobs.push(renderer.compileAsync(obj, preview, scene));
+            }
+          } finally {
+            renderer.setRenderTarget(saved);
+          }
+          await Promise.all(jobs);
+          await nextFrame();
+          drawPreview(scene, preview);
+          for (const obj of group) obj.visible = false;
+          await nextFrame();
+        }
+      } finally {
+        for (const obj of meshes) obj.visible = true;
+      }
+    } finally {
+      scene.remove(fill);
+    }
+  }
+  // Reuse the offscreen buffer between frames. Never touch the on-screen canvas.
+  function drawPreview(scene, preview) {
+    const saved = renderer.getRenderTarget(),
+      pending = renderer.shadowMap.needsUpdate,
+      viewport = target.viewport.clone();
+    try {
+      target.viewport.set(0, 0, 96, 64);
+      renderer.setRenderTarget(target);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, preview);
+    } finally {
+      target.viewport.copy(viewport);
+      renderer.shadowMap.needsUpdate = pending;
+      renderer.setRenderTarget(saved);
+    }
+  }
+  function getCottage() {
+    if (cached) return Promise.resolve(cached);
+    if (!preparing)
+      preparing = prepareCottage()
+        .catch((error) => {
+          retry++;
+          throw error;
+        })
+        .finally(() => {
+          preparing = null;
         });
-    },
-  };
+    return preparing;
+  }
+  function updateProximity(t) {
+    const door = farm.doors[0],
+      distance = Math.hypot(p.x - door.x, p.z - door.z);
+    if (!nearHouse && distance < 3.72) {
+      nearHouse = true;
+      // Foreground travel retries a failed speculative load.
+      getCottage().catch(() => {});
+    }
+    if (distance > 4.5) nearHouse = false;
+    if (distance <= 4.5) expires = t + cacheSeconds;
+    if (cached && t > expires) {
+      cached.dispose();
+      cached = null;
+    }
+  }
+  const destinations = { farm: () => farm, cottage: getCottage };
   function atDoor() {
     return active.doors.find((d) => Math.abs(p.x - d.x) < d.width + 0.24 && Math.abs(p.z - d.z) < 0.85);
   }
@@ -1077,14 +1192,12 @@ void main(){
     const fade = $('fade');
     let timeout;
     try {
-      // Keep the previous scene visible and intact until the new module is available.
-      timeout = setTimeout(() => say('正在打开农舍…'), 450);
-      const build = await destinations[door.to]();
+      // Slow networks keep the animated farm on screen. Never fade out to a loading screen.
+      timeout = setTimeout(() => say('正在打开农舍…'), 300);
+      const nextScene = await destinations[door.to]();
       clearTimeout(timeout);
       fade.classList.add('closed');
-      await delay(200);
-      // Build and upload new geometry behind the closed curtain.
-      const nextScene = build();
+      await delay(120);
       const previous = active;
       selectBudget(door.to);
       active = nextScene;
@@ -1102,16 +1215,19 @@ void main(){
       resize();
       refreshTime();
       $('msg').style.opacity = '0';
-      previous.dispose?.();
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      previous.leave?.();
+      expires = elapsed + cacheSeconds;
+      await nextFrame();
+      await nextFrame();
     } catch (error) {
-      retry++;
       console.error(error);
       say('未能进入场景，请靠近门口重试');
     } finally {
       clearTimeout(timeout);
-      fade.classList.remove('closed');
-      await delay(180);
+      if (fade.classList.contains('closed')) {
+        fade.classList.remove('closed');
+        await delay(120);
+      }
       crossing = false;
     }
   }
@@ -1139,6 +1255,7 @@ void main(){
     hero.userData.pose(t, dt, dir, running);
     followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
     followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
+    if (active === farm && !crossing) updateProximity(t);
     const action = active.frame(t, running, followX, followZ);
     const door = atDoor();
     if (active !== farm) near = active.objects.find(within);

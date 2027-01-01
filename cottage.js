@@ -1,5 +1,17 @@
-// The farmhouse is built on first entry. Only geometry and textures owned here are disposed on exit.
-export function createCottage({ T, camera, paint, tex, aura, art, say, report, sleep, foliage }) {
+// Construct room assets in small batches as the player approaches the farmhouse.
+export async function createCottage({
+  pause,
+  T,
+  camera,
+  paint,
+  tex,
+  aura,
+  art,
+  say,
+  report,
+  sleep,
+  foliage,
+}) {
   const world = new T.Scene(),
     owned = new Set(),
     batches = new Map(),
@@ -69,58 +81,79 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
   };
   const shade = basic({ map: aura, color: 0x210d22, transparent: true, depthWrite: false, opacity: 0.84 });
   const shadow = (x, z, w, d, y = 0.036) => flat(shade, x, z, w, d, y);
-  function grain(c, B, w, h, n) {
-    for (let i = 0; i < n; i++) B(rand() * w, rand() * h, 1, 1, rand() < 0.5 ? '#381a2326' : '#fff8c11c');
+  function grain(c, w, h, n) {
+    // Blend opaque surfaces in one pixel buffer instead of queuing thousands of 1px canvas draws.
+    const pixels = c.getImageData(0, 0, w, h),
+      data = pixels.data;
+    for (let i = 0; i < n; i++) {
+      const j = 4 * (Math.floor(rand() * w) + w * Math.floor(rand() * h));
+      const dark = rand() < 0.5,
+        a = (dark ? 38 : 28) / 255;
+      data[j] += ((dark ? 56 : 255) - data[j]) * a;
+      data[j + 1] += ((dark ? 26 : 248) - data[j + 1]) * a;
+      data[j + 2] += ((dark ? 35 : 193) - data[j + 2]) * a;
+    }
+    c.putImageData(pixels, 0, 0);
   }
   // Wide, staggered floorboards, end grain, hand-forged nails and occlusion at the skirting.
-  const floor = surface(
-    paint(896, 544, (c, B, O) => {
-      B(0, 0, 896, 544, '#4c2721');
-      for (let j = 0; j < 17; j++)
-        for (let i = -1; i < 5; i++) {
-          let x = i * 224 + ((j * 137) % 224),
-            y = j * 32;
-          B(x, y, 222, 30, choose(['#c88047', '#be7844', '#d59052', '#c88350', '#b87043', '#d28c50']));
-          B(x, y + 1, 222, 2, '#ffd28e7a');
-          B(x, y + 28, 222, 2, '#67342878');
-          let knot = 40 + rand() * 135;
-          for (let k = 0; k < 12; k++) {
-            c.beginPath();
-            for (let u = 0; u < 222; u += 3)
-              c.lineTo(
-                x + u,
-                y +
-                  3 +
-                  k * 2.15 +
-                  sin(u * 0.067 + j + k * 0.3) * 1.1 +
-                  (k < 6 ? -1 : 1) * Math.exp(-(((u - knot) / 19) ** 2)) * 3,
-              );
-            c.strokeStyle = choose(['#79372939', '#74332442', '#ffdc8c47']);
-            c.stroke();
-          }
-          O(x + knot, y + 15, 8, 2, '#7d3e2c6e');
-          for (let a of [5, 215])
-            for (let b of [6, 24]) {
-              B(x + a, y + b + 1, 2, 2, '#ffda8c');
-              B(x + a, y + b, 2, 2, '#563129');
-            }
+  async function floorboards() {
+    let c, B, O;
+    const canvas = paint(896, 544, (context, rect, oval) => {
+      c = context;
+      B = rect;
+      O = oval;
+    });
+    B(0, 0, 896, 544, '#4c2721');
+    for (let j = 0; j < 17; j++) {
+      if (j % 3 === 0) await pause();
+      for (let i = -1; i < 5; i++) {
+        let x = i * 224 + ((j * 137) % 224),
+          y = j * 32;
+        B(x, y, 222, 30, choose(['#c88047', '#be7844', '#d59052', '#c88350', '#b87043', '#d28c50']));
+        B(x, y + 1, 222, 2, '#ffd28e7a');
+        B(x, y + 28, 222, 2, '#67342878');
+        let knot = 40 + rand() * 135;
+        for (let k = 0; k < 12; k++) {
+          c.beginPath();
+          for (let u = 0; u < 222; u += 6)
+            c.lineTo(
+              x + u,
+              y +
+                3 +
+                k * 2.15 +
+                sin(u * 0.067 + j + k * 0.3) * 1.1 +
+                (k < 6 ? -1 : 1) * Math.exp(-(((u - knot) / 19) ** 2)) * 3,
+            );
+          c.strokeStyle = choose(['#79372939', '#74332442', '#ffdc8c47']);
+          c.stroke();
         }
-      grain(c, B, 896, 544, 64000);
-      for (let axis of [true, false]) {
-        const g = c.createLinearGradient(0, 0, axis ? 896 : 0, axis ? 0 : 544);
-        for (let [a, v] of [
-          [0, 0.8],
-          [0.035, 0.4],
-          [0.14, 0],
-          [0.9, 0],
-          [0.985, 0.42],
-          [1, 0.8],
-        ])
-          g.addColorStop(a, 'rgba(43,13,28,' + v + ')');
-        B(0, 0, 896, 544, g);
+        O(x + knot, y + 15, 8, 2, '#7d3e2c6e');
+        for (let a of [5, 215])
+          for (let b of [6, 24]) {
+            B(x + a, y + b + 1, 2, 2, '#ffda8c');
+            B(x + a, y + b, 2, 2, '#563129');
+          }
       }
-    }),
-  );
+    }
+    await pause();
+    grain(c, 896, 544, 64000);
+    for (let axis of [true, false]) {
+      const g = c.createLinearGradient(0, 0, axis ? 896 : 0, axis ? 0 : 544);
+      for (let [a, v] of [
+        [0, 0.8],
+        [0.035, 0.4],
+        [0.14, 0],
+        [0.9, 0],
+        [0.985, 0.42],
+        [1, 0.8],
+      ])
+        g.addColorStop(a, 'rgba(43,13,28,' + v + ')');
+      B(0, 0, 896, 544, g);
+    }
+    return surface(canvas);
+  }
+  const floor = await floorboards();
+  await pause();
   function textile(red = false) {
     return surface(
       paint(240, 160, (c, B, O, P) => {
@@ -175,7 +208,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
           for (let a of [-1, 1]) for (let b of [-1, 1]) star(x + a * 18, 80 + b * 37, 9, bone);
         }
         for (let i = 1; i < 160; i += 2) B(0, i, 240, 1, '#47182822');
-        grain(c, B, 240, 160, 11000);
+        grain(c, 240, 160, 11000);
       }),
     );
   }
@@ -187,6 +220,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
       for (let sign of [-1, 1])
         box(cream, x + sign * (w / 2 + 0.056), 0.017, z - d / 2 + ((i + 0.5) * d) / 34, 0.13, 0.015, d / 56);
   }
+  await pause();
   const plaster = surface(
     paint(512, 128, (c, B) => {
       const g = c.createLinearGradient(0, 0, 0, 128);
@@ -194,7 +228,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
         g.addColorStop([0, 0.16, 0.78, 1][i], k),
       );
       B(0, 0, 512, 128, g);
-      grain(c, B, 512, 128, 28000);
+      grain(c, 512, 128, 28000);
     }),
   );
   const pine = surface(
@@ -208,6 +242,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
       }
     }),
   );
+  await pause();
   box(edge, 0, -0.36, 0, 14.48, 0.6, 8.93);
   box(wood, 0, -0.16, 0, 14.4, 0.23, 8.85);
   flat(floor, 0, 0, 14, 8.5, 0);
@@ -281,6 +316,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
     cyl(edge, x, y + 1.02 * s, z, 0.33 * s, 0.014 * s);
   }
   // Open curtains and a view made from the same peach trees and flowers as the farm.
+  await pause();
   const view = surface(
     paint(224, 156, (c, B, O) => {
       const g = c.createLinearGradient(0, 0, 0, 156);
@@ -299,22 +335,22 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
   );
   const curtain = surface(
     paint(64, 160, (c, B, O) => {
+      const pixels = c.createImageData(64, 160),
+        data = pixels.data;
       for (let y = 0; y < 160; y++) {
         const w = 27 + Math.abs(y - 100) * 0.37;
         for (let x = 0; x < w; x++) {
-          let q = x / w;
-          const intensity = 0.83 + 0.16 * sin(q * 20 + y * 0.008);
-          B(
-            x,
-            y,
-            1,
-            1,
-            q > 0.91 || y > 151 || Math.abs(y - 100) < 5
-              ? '#ffc972'
-              : 'rgb(' + [190, 56, 42].map((v) => v * intensity).join(',') + ')',
-          );
+          const q = x / w,
+            intensity = 0.83 + 0.16 * sin(q * 20 + y * 0.008),
+            j = 4 * (64 * y + x);
+          const trim = q > 0.91 || y > 151 || Math.abs(y - 100) < 5;
+          data[j] = trim ? 255 : 190 * intensity;
+          data[j + 1] = trim ? 201 : 56 * intensity;
+          data[j + 2] = trim ? 114 : 42 * intensity;
+          data[j + 3] = 255;
         }
       }
+      c.putImageData(pixels, 0, 0);
       for (let i = 8; i < 150; i += 16) O(11, i, 2, 2, '#ffd896');
     }),
   );
@@ -351,6 +387,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
   });
   for (let x of [-2.54, 2.54]) flat(sunPrint, x + 1.09, -0.95, 3.13, 3.35, 0.053);
   // Brick fireplace and split logs below the west chimney.
+  await pause();
   const fx = -5.42,
     fire = [];
   box(beam, fx, 1.82, -3.77, 2.46, 3.62, 0.82);
@@ -491,6 +528,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
     cyl(beam, x, 1.064, 1.25, 0.16, 0.012);
   }
   // Bed with turned posts, quilted cover, embroidered hem and a reading lamp.
+  await pause();
   const bx = 5.28;
   // A small spring landscape above the headboard.
   const landscape = surface(
@@ -503,7 +541,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
       for (let i = 0; i < 60; i++) B(rand() * 120, 45 + rand() * 18, rand() * 12, 1, '#ffe8b4aa');
       c.drawImage(art.plants[0], -14, 1, 68, 69);
       c.drawImage(art.plants[1], 94, 18, 52, 52);
-      grain(c, B, 120, 64, 3900);
+      grain(c, 120, 64, 3900);
     }),
   );
   box(beam, bx, 2.58, -4.09, 1.79, 1.06, 0.13);
@@ -537,7 +575,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
             O(x + 16 + sin(a * 1.257) * 5, y + 16 + cos(a * 1.257) * 5, 3, 3, k ? '#ffdfac' : '#fff0be');
           O(x + 16, y + 16, 2, 2, '#e3912c');
         }
-      grain(c, B, 192, 192, 9200);
+      grain(c, 192, 192, 9200);
     }),
   );
   flat(quilt, bx, -1.44, 2.428, 2.42, 1.009);
@@ -570,6 +608,7 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
     lamp(s * 7.08, 1.53, 1.1, 1.12);
     pot(s * 7.06, 1.53, 4.24, 0.44, jade, 2);
   }
+  await pause();
   for (const [mat, group] of batches)
     for (const [geo, items] of group) {
       const mesh = own(new T.InstancedMesh(geo, mat, items.length));
@@ -675,6 +714,10 @@ export function createCottage({ T, camera, paint, tex, aura, art, say, report, s
     return '查看农舍';
   }
   return {
+    textures: Array.from(owned).filter((o) => o.isTexture),
+    leave() {
+      bedUntil = 0;
+    },
     world,
     frame,
     lighting,
