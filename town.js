@@ -1,5 +1,5 @@
 // 溪桥镇 · the market street beyond the east bridge.
-export async function createTown({ T, paint, tex, pause, aura, art, camera, foliage, outside, say }) {
+export async function createTown({ T, paint, tex, pause, aura, art, camera, foliage, outside, say, speak }) {
   const world = new T.Scene(),
     owned = new Set(),
     textures = [],
@@ -306,6 +306,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     box(walnut, x, y + 0.376, z + 0.14, 0.038, 0.45, 0.05);
     box(walnut, x, y + 0.376, z + 0.14, 0.45, 0.038, 0.05);
   }
+  const entrances = [];
   function house(x, f, w, style) {
     const hall = !style,
       baker = style === 1,
@@ -385,14 +386,23 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         box(j % 2 ? 0x875344 : 0xa97155, a, h + 1.29 + j * 0.142, z - 0.41, 0.62, 0.134, 0.64);
       box(walnut, a, h + 2.257, z - 0.41, 0.79, 0.203, 0.77);
     }
+    entrances.push({
+      x,
+      z: hall ? -2.74 : -2.5,
+      width: 0.72,
+      edge: hall ? -2.58 : -2.38,
+      sign: -1,
+      to: hall ? 'hall' : baker ? 'bakery' : 'florist',
+      label: hall ? '进门' : '进店',
+      box: [x, f + 0.44, 1.54, 0.76, 2.21],
+      arrival: [0, 2.86, 2],
+      returnAt: [x, hall ? -2.14 : -1.9, 0],
+      preload: 4.82,
+    });
     target(
-      [x, f + 0.55, 1.75, 1, 2.6],
-      hall ? '读公告' : baker ? '看今日菜单' : '看花语',
-      hall
-        ? '溪桥镇 · 钟楼以西的木桥通往桃溪牧场'
-        : baker
-          ? '今日出炉 · 蜂蜜黄油面包、桃子派'
-          : '今日的花 · 雏菊，愿你有个轻快的早晨。',
+      [x, f + 0.83, 2.06, 0.2, h + 0.18, h - 0.4],
+      '查看',
+      hall ? '西桥通往牧场。' : baker ? '蜂蜜面包 · 桃子派' : '今日花语 · 雏菊',
     );
   }
   house(-7.55, -3.26, 5.92, 1);
@@ -631,11 +641,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       box(col, x + 0.251 * j, 2.391, z - 0.103, 0.255, 0.091, 1.51, 0.28);
       ball(col, x + 0.251 * j, 2.109, z + 0.62, 0.255, 0.267, 0.106);
     }
-    target(
-      [x, z, 2.59, 1.22, 2.6],
-      florist ? '看花摊' : '看果摊',
-      florist ? '新扎的小花束上还带着露水。' : '红苹果和蜜柑堆成了小山，闻起来甜丝丝的。',
-    );
+    target([x, z, 2.59, 1.22, 2.6], '查看', florist ? '带着露水的花束。' : '苹果和蜜柑的甜香。');
   }
   const honey = 0xf3b867;
   for (const s of [-1, 1]) {
@@ -714,9 +720,14 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     shade(x, z, 1.25, 0.81);
     block(x, z, 0.36, 0.29);
     let line = 0;
-    target([x, z, 0.71, 0.46, 1.53], '和' + name + '交谈', () => {
-      person.wave = performance.now() * 0.001;
-      return name + ' · ' + lines[line++ % lines.length];
+    objects.push({
+      person,
+      box: [x, z, 0.71, 0.46, baker ? 1.91 : 1.53],
+      label: '交谈',
+      use() {
+        person.wave = performance.now() * 0.001;
+        speak(person, name, lines[line++ % lines.length]);
+      },
     });
   }
   resident('阿栗', -5.51, -1.855, 0xcd5944, 0x703624, true, [
@@ -933,8 +944,9 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         to: 'farm',
         arrival: [8.974, 0, 3],
       },
+      ...entrances,
     ],
-    help: '向左过桥回牧场 · 靠近居民交谈，点招牌查看店铺',
+    help: '向上进门 · 向左回牧场',
     floor: (x, z) => {
       if (x < -11.26) return 0.18;
       if (abs(abs(x) - 7.55) < 0.84 && z < -2.223) return z < -2.61 ? 0.23 : 0.14;

@@ -166,6 +166,51 @@
     body.hide #hover {
       display: none;
     }
+    #speech {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 3;
+      width: max-content;
+      max-width: min(15em, calc(100vw - 58px));
+      pointer-events: none;
+      font:
+        600 clamp(14px, 1.2vw, 17px) / 1.56 system-ui,
+        sans-serif;
+      letter-spacing: 0.025em;
+      border: 2px solid #683a24;
+      border-radius: 13px;
+      padding: 10px 16px 12px;
+      background: linear-gradient(#fff7dc, #ffedc5);
+      color: #422617;
+      box-shadow:
+        0 4px 9px #24111a55,
+        inset 0 0 0 2px #edbc76;
+    }
+    #speaker {
+      display: block;
+      color: #974025;
+      font-weight: 800;
+      font-size: 0.88em;
+    }
+    #speech:after {
+      content: '';
+      position: absolute;
+      bottom: -8px;
+      left: calc(var(--tip) - 7px);
+      width: 13px;
+      height: 13px;
+      background: #ffedc5;
+      border: solid #683a24;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    #speech.below:after {
+      top: -8px;
+      bottom: auto;
+      background: #fff7dc;
+      transform: rotate(225deg);
+    }
     #fade {
       position: fixed;
       inset: 0;
@@ -280,18 +325,18 @@
       ><small id="money">0 G</small>
     </div>
   </header>
+  <div id="speech" role="status" hidden><strong id="speaker"></strong><span id="words"></span></div>
   <div id="msg" class="label" role="status"></div>
   <footer>
     <div class="controls">
       <button id="music" aria-label="开启音乐" title="音乐 M" aria-pressed="false">♫</button
-      ><span id="keys"><kbd>WASD</kbd>移动　左键操作附近物品　<kbd>H</kbd>隐藏</span
-      ><button id="help">操作</button>
+      ><span id="keys"><kbd>WASD</kbd>移动　左键互动　<kbd>H</kbd>隐藏</span><button id="help">操作</button>
     </div>
-    <button id="act"><kbd>E</kbd><span id="verb">照料菜地</span></button>
+    <button id="act"><kbd>E</kbd><span id="verb">互动</span></button>
   </footer>
   <script src="music.js?v=1"></script>
   <script src="three.min.js"></script>
   <script src="art.js?v=2"></script>
   <script src="farmer.js"></script>
-  <script src="farm.js?v=5"></script>
+  <script src="farm.js?v=6"></script>
 </html>

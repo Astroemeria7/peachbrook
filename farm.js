@@ -540,12 +540,13 @@ async function begin() {
       depth: { value: target.depthTexture },
       px: { value: new T.Vector2() },
       mood: { value: 0 },
+      nearClip: { value: 0.5 },
     },
     vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy*2.,0.,1.);}',
-    fragmentShader: `uniform sampler2D source,depth; uniform vec2 px;uniform float mood;varying vec2 v;
+    fragmentShader: `uniform sampler2D source,depth; uniform vec2 px;uniform float mood, nearClip;varying vec2 v;
 void main(){
  vec3 raw=texture2D(source,v).rgb,c=raw*2.,light=vec3(0.);
- float z=.5*78./(78.-77.5*texture2D(depth,v).r);
+ float z=nearClip*78./(78.-(78.-nearClip)*texture2D(depth,v).r);
  float blur=2.95*smoothstep(2.65,7.7,abs(z-26.52))+1.48*smoothstep(.32,.52,abs(v.y-.48));
  for(int i=0;i<10;i++){
  float a=float(i)*2.4;vec2 d=vec2(cos(a),sin(a))*px*sqrt(float(i)+1.);
@@ -642,6 +643,8 @@ void main(){
     const width = Math.max(1, Math.floor(innerWidth * scale)),
       height = Math.max(1, Math.floor(innerHeight * scale));
     if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
+    // The nearest indoor object is over 19 units away. Concentrate depth precision on the room.
+    fx.uniforms.nearClip.value = camera.near = active?.indoor ? 10 : 0.5;
     camera.aspect = asp;
     camera.fov = active?.fov?.(asp) ?? Math.min(35, Math.max(23.6, 40 / asp));
     camera.updateProjectionMatrix();
@@ -663,7 +666,7 @@ void main(){
     scene.add(l);
     return l;
   });
-  // One real, visible second per game minute. All three scenes share the same clock.
+  // One real, visible second per game minute. All scenes share the same clock.
   let mood = 0;
   const tint = new T.Color();
   function mix(noon, dusk, night) {
@@ -701,8 +704,44 @@ void main(){
     $('sun').textContent = mood < 0.45 ? '☀' : mood < 1.52 ? '◒' : '☾';
   }
   refreshTime();
+  const bubble = $('speech'),
+    anchor = new T.Vector3();
+  let speaking, speechTimer;
+  function hush() {
+    clearTimeout(speechTimer);
+    speaking = null;
+    bubble.hidden = true;
+  }
+  function speak(person, name, words) {
+    hush();
+    $('msg').style.opacity = '0';
+    speaking = person;
+    $('speaker').textContent = name;
+    $('words').textContent = words;
+    bubble.hidden = false;
+    positionBubble();
+    speechTimer = setTimeout(hush, 4300);
+  }
+  function positionBubble() {
+    if (!speaking) return;
+    const { x, z, baker } = speaking;
+    if (Math.hypot(p.x - x, p.z - z) > 3.25) return hush();
+    anchor.set(x, baker ? 1.94 : 1.54, z).project(camera);
+    const sx = ((1 + anchor.x) * innerWidth) / 2,
+      sy = ((1 - anchor.y) * innerHeight) / 2;
+    const w = bubble.offsetWidth,
+      h = bubble.offsetHeight;
+    const left = Math.max(10, Math.min(innerWidth - w - 10, sx - w * 0.42));
+    const below = sy < h + 22;
+    bubble.classList.toggle('below', below);
+    bubble.style.setProperty('--tip', Math.max(18, Math.min(w - 18, sx - left)) + 'px');
+    const foot = below ? anchor.set(x, 0, z).project(camera).y : 0;
+    const top = below ? Math.min(innerHeight - h - 10, ((1 - foot) * innerHeight) / 2 + 14) : sy - h - 13;
+    bubble.style.transform = 'translate3d(' + Math.round(left) + 'px,' + Math.round(top) + 'px,0)';
+  }
   let timer;
   function say(s) {
+    hush();
     $('msg').textContent = s;
     $('msg').style.opacity = '1';
     clearTimeout(timer);
@@ -774,7 +813,7 @@ void main(){
   }
   function tend(q) {
     if (!q) {
-      say('向右过桥去溪桥镇 · 左上方台阶通往农舍');
+      say('靠近后互动');
       return;
     }
     const stage = q.state;
@@ -783,10 +822,10 @@ void main(){
       coins += 10;
       q.state = 0;
       setTimeout(() => say('收获萝卜　+10 G'), 520);
-    } else if (q.state === 2) say('已浇水 · 明天就能收获');
+    } else if (q.state === 2) say('已浇水');
     else {
       q.state++;
-      say(q.state === 1 ? '播下了萝卜种子 · 再按一次浇水' : '浇好水了 · 明天来收获');
+      say(q.state === 1 ? '已播种' : '已浇水');
     }
     save();
     refreshTime();
@@ -822,7 +861,7 @@ void main(){
   const hoverTag = $('hover');
   let mouse = null,
     tapped = null;
-  const verbs = ['松土播种', '浇水', '看长势', '收获'];
+  const verbs = ['播种', '浇水', '查看', '收获'];
   const reach = 1.74; // one plot, including the four diagonals
   function pickTarget(x, y) {
     const rect = canvas.getBoundingClientRect();
@@ -830,8 +869,8 @@ void main(){
     ray.setFromCamera(pointer, camera);
     let closest = Infinity,
       hit = null;
-    function test(obj, x, z, w, d, h) {
-      bounds.min.set(x - w / 2, 0, z - d / 2);
+    function test(obj, x, z, w, d, h, bottom = 0) {
+      bounds.min.set(x - w / 2, bottom, z - d / 2);
       bounds.max.set(x + w / 2, h, z + d / 2);
       if (!ray.ray.intersectBox(bounds, point)) return;
       const distance = point.distanceToSquared(camera.position);
@@ -873,24 +912,25 @@ void main(){
     return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
   }
   function titleFor(obj) {
-    return obj.label ?? (obj.m ? verbs[obj.state] : '摸摸小鸡');
+    return obj.label ?? (obj.m ? verbs[obj.state] : '抚摸');
   }
   function use(obj) {
     if (!obj || crossing || hero.userData.busy()) return;
-    if (!within(obj)) return say('再靠近一点');
+    if (!within(obj)) return say('靠近些');
     if (obj.to) return travel(obj);
     if (obj.m) return tend(obj);
     if (obj.use) return obj.use();
     obj.userData.petted = elapsed;
-    say('小鸡开心地跳了起来！');
+    say('小鸡很开心！');
   }
   function hover() {
     const obj = mouse && !crossing && !hero.userData.busy() ? pickTarget(mouse.x, mouse.y) : null;
     const ok = obj && within(obj);
     canvas.style.cursor = obj ? (ok ? 'pointer' : 'not-allowed') : '';
-    if (hoverTag.hidden === !!obj) hoverTag.hidden = !obj;
-    if (obj) {
-      const text = ok ? titleFor(obj) : '再靠近一点';
+    const show = !!obj && (!speaking || obj.person !== speaking);
+    if (hoverTag.hidden === show) hoverTag.hidden = !show;
+    if (show) {
+      const text = ok ? titleFor(obj) : '靠近些';
       if (hoverTag.textContent !== text) hoverTag.textContent = text;
       hoverTag.style.left = Math.min(innerWidth - 122, mouse.x + 15) + 'px';
       hoverTag.style.top = (mouse.y > 55 ? mouse.y - 42 : mouse.y + 22) + 'px';
@@ -984,7 +1024,7 @@ void main(){
         best = score;
       }
     }
-    let action = near ? verbs[near.state] : '照料菜地';
+    let action = near ? verbs[near.state] : '互动';
     let cx = followX * (camera.aspect < 1 ? 0.94 : Math.min(0.67, 1.06 / camera.aspect)),
       cz = followZ * 0.72;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
@@ -1032,7 +1072,7 @@ void main(){
     walk,
     frame: farmFrame,
     objects: [],
-    help: '拖动走路 · 往右过桥进镇，左上方台阶回家',
+    help: '左上回家 · 向右进镇',
     doors: [
       {
         x: -3.58,
@@ -1043,6 +1083,7 @@ void main(){
         box: [-3.58, -1.99, 1.61, 1.08, 2.07],
         label: '进屋',
         to: 'cottage',
+        returnAt: [-3.58, -1.15, 0],
         arrival: [0, 2.86, 2],
         preload: 3.72,
       },
@@ -1054,7 +1095,7 @@ void main(){
         edge: 9.66,
         sign: 1,
         box: [9.36, -0.1, 1.58, 2.45, 1.16],
-        label: '去溪桥镇',
+        label: '进镇',
         to: 'town',
         arrival: [-10.48, 0, 1],
         preload: 6.1,
@@ -1076,11 +1117,23 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const scenes = {
-    cottage: { load: (suffix) => import('./cottage.js?v=5' + suffix), create: 'createCottage' },
-    town: { load: (suffix) => import('./town.js?v=1' + suffix), create: 'createTown' },
+  const interior = (suffix) => import('./cottage.js?v=6' + suffix);
+  const shop = async (suffix) => {
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=1' + suffix)]);
+    return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  async function prepareScene(slot) {
+  const scenes = {
+    cottage: { load: interior, parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=2' + suffix), parent: 'farm' },
+    bakery: { load: shop, parent: 'town' },
+    florist: { load: shop, parent: 'town' },
+    hall: { load: shop, parent: 'town' },
+  };
+  const roomIds = Object.keys(scenes);
+  const trackFor = (id) => (scenes[id]?.parent === 'town' ? 'cottage' : id);
+  async function prepareScene(id, slot) {
+    const parent = slot.parent === 'farm' ? farm : scenes.town.cached;
+    const entrance = parent.doors.find((d) => d.to === id);
     let timeout;
     let module;
     try {
@@ -1094,7 +1147,11 @@ void main(){
       clearTimeout(timeout);
     }
     await nextFrame();
-    const built = await module[slot.create]({
+    const build = id === 'town' ? module.createTown : module.createInterior;
+    const built = await build({
+      id,
+      entrance: { from: slot.parent, returnAt: entrance.returnAt },
+      speak,
       pause: nextFrame,
       T,
       camera,
@@ -1105,7 +1162,7 @@ void main(){
       say,
       report: () =>
         say(
-          '牧场笔记 · 已浇水 ' +
+          '已浇水 ' +
             plots.filter((q) => q.state === 2).length +
             ' 块，待收获 ' +
             plots.filter((q) => q.state === 3).length +
@@ -1208,12 +1265,12 @@ void main(){
     }
   }
   function destination(id) {
-    window.peachMusic?.prepare(id);
+    window.peachMusic?.prepare(trackFor(id));
     if (id === 'farm') return Promise.resolve(farm);
     const slot = scenes[id];
     if (slot.cached) return Promise.resolve(slot.cached);
     if (!slot.preparing)
-      slot.preparing = prepareScene(slot)
+      slot.preparing = prepareScene(id, slot)
         .catch((error) => {
           slot.retry = (slot.retry || 0) + 1;
           throw error;
@@ -1224,23 +1281,30 @@ void main(){
     return slot.preparing;
   }
   function updateProximity(t) {
-    for (const door of farm.doors) {
-      const slot = scenes[door.to];
-      if (slot.cached === active) {
+    // Keep the street alive while inside a building, even during a long visit.
+    const town = scenes.town.cached;
+    for (const id of roomIds) {
+      const slot = scenes[id];
+      if (slot.cached === active || (id === 'town' && active !== farm)) {
         slot.expires = t + cacheSeconds;
         continue;
       }
-      const distance = active === farm ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity;
-      if (!slot.near && distance < door.preload) {
-        slot.near = true;
-        destination(door.to).catch(() => {});
-      }
-      if (distance > door.preload + 0.65) slot.near = false;
-      else slot.expires = t + cacheSeconds;
+      const parent = slot.parent === 'farm' ? farm : town;
+      const door = active === parent ? parent.doors.find((d) => d.to === id) : null;
+      const distance = door ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity;
+      if (door && distance <= door.preload + 0.65) {
+        slot.expires = t + cacheSeconds;
+        if (!slot.near && distance < door.preload) {
+          slot.near = true;
+          destination(id).catch(() => {});
+        }
+      } else slot.near = false;
       if (slot.cached && t > slot.expires) {
         slot.cached.dispose();
-        window.peachMusic?.release(door.to);
         slot.cached = null;
+        const track = trackFor(id);
+        if (!roomIds.some((k) => trackFor(k) === track && (scenes[k].cached || scenes[k].preparing)))
+          window.peachMusic?.release(track);
       }
     }
   }
@@ -1268,6 +1332,7 @@ void main(){
   async function travel(door) {
     if (crossing || hero.userData.busy()) return;
     crossing = true;
+    hush();
     keys.clear();
     tapped = joy = mouse = null;
     $('msg').style.opacity = '0';
@@ -1275,7 +1340,7 @@ void main(){
     let timeout;
     try {
       // Slow networks keep the animated farm on screen. Never fade out to a loading screen.
-      timeout = setTimeout(() => say(door.to === 'town' ? '正在前往溪桥镇…' : '正在打开农舍…'), 300);
+      timeout = setTimeout(() => say(door.to === 'town' ? '过桥中…' : '开门中…'), 300);
       const nextScene = await destination(door.to);
       clearTimeout(timeout);
       fade.classList.add('closed');
@@ -1283,7 +1348,7 @@ void main(){
       const previous = active;
       selectBudget(door.to);
       active = nextScene;
-      window.peachMusic?.select(door.to);
+      window.peachMusic?.select(trackFor(door.to));
       active.world.add(hero);
       const [x, z, facing] = door.arrival;
       p.set(x, active.floor(x, z), z);
@@ -1304,7 +1369,7 @@ void main(){
       await nextFrame();
     } catch (error) {
       console.error(error);
-      say('未能进入场景，请靠近门口重试');
+      say('加载失败，请重试');
     } finally {
       clearTimeout(timeout);
       if (fade.classList.contains('closed')) {
@@ -1355,6 +1420,7 @@ void main(){
         }
     }
     camera.updateMatrixWorld();
+    positionBubble();
     hover();
     const label = door?.label ?? near?.label ?? action;
     if ($('verb').textContent !== label) $('verb').textContent = label;

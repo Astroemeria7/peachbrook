@@ -1,5 +1,10 @@
-// Construct room assets in small batches as the player approaches the farmhouse.
-export async function createCottage({ pause, T, camera, paint, tex, aura, art, say, report, foliage }) {
+// Timber shell, window light, camera, collision and render batches shared by all interiors.
+export async function createInterior(
+  { pause, T, camera, paint, tex, aura, art, say, report, foliage, id, entrance },
+  furnish,
+) {
+  const florist = id === 'florist',
+    hall = id === 'hall';
   const world = new T.Scene(),
     owned = new Set(),
     batches = new Map(),
@@ -32,7 +37,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     base = own(new T.MeshLambertMaterial());
   const basic = (opts) => own(new T.MeshBasicMaterial(opts));
   const surface = (cv, unlit = false) =>
-    own(new (unlit ? T.MeshBasicMaterial : T.MeshLambertMaterial)({ map: own(tex(cv)) }));
+    own(new (unlit ? T.MeshBasicMaterial : T.MeshLambertMaterial)({ map: own(tex(cv, true)) }));
   function add(g, m, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
     const mat = m.isMaterial ? m : base;
     if (!batches.has(mat)) batches.set(mat, new Map());
@@ -76,7 +81,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     for (let i = 0; i < n; i++) {
       const j = 4 * (Math.floor(rand() * w) + w * Math.floor(rand() * h));
       const dark = rand() < 0.5,
-        a = (dark ? 38 : 28) / 255;
+        a = (dark ? 12 : 9) / 255;
       data[j] += ((dark ? 56 : 255) - data[j]) * a;
       data[j + 1] += ((dark ? 26 : 248) - data[j + 1]) * a;
       data[j + 2] += ((dark ? 35 : 193) - data[j + 2]) * a;
@@ -141,6 +146,8 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     return surface(canvas);
   }
   const floor = await floorboards();
+  if (florist) floor.color.setHex(0xf8ffed);
+  if (hall) floor.color.setHex(0xd2c3c1);
   await pause();
   function textile(red = false) {
     return surface(
@@ -206,7 +213,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     flat(m, x, z, w, d, 0.021);
     for (let i = 0; i < 34; i++)
       for (let sign of [-1, 1])
-        box(cream, x + sign * (w / 2 + 0.056), 0.017, z - d / 2 + ((i + 0.5) * d) / 34, 0.13, 0.015, d / 56);
+        box(cream, x + sign * (w / 2 + 0.056), 0.023, z - d / 2 + ((i + 0.5) * d) / 34, 0.13, 0.015, d / 56);
   }
   await pause();
   const plaster = surface(
@@ -216,7 +223,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
         g.addColorStop([0, 0.16, 0.78, 1][i], k),
       );
       B(0, 0, 512, 128, g);
-      grain(c, 512, 128, 28000);
+      grain(c, 512, 128, 11000);
     }),
   );
   const pine = surface(
@@ -248,7 +255,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
   for (let s of [-1, 1]) {
     box(pine, s * 7.09, 0.58, 0, 0.24, 1.17, 8.5);
     box(beam, s * 7.09, 1.2, 0, 0.36, 0.16, 8.67);
-    box(wood, s * 7.09, 1.29, 0, 0.32, 0.045, 8.67);
+    box(wood, s * 7.09, 1.29, 0, 0.32, 0.045, 8.61);
     box(plaster, s * 7.09, 2.21, -2.87, 0.23, 2.04, 2.67);
     box(beam, s * 7.09, 3.28, -2.87, 0.31, 0.18, 2.7);
     for (let z of [-1.53, 1.1, 4.24]) {
@@ -257,14 +264,13 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       box(oak, s * 7.08, h, z, 0.47, 0.14, 0.47);
     }
     box(beam, s * 4, 0.16, 4.26, 6.15, 0.37, 0.3);
-    box(oak, s * 4, 0.37, 4.26, 6.15, 0.08, 0.32);
+    box(oak, s * 4, 0.37, 4.26, 6.18, 0.08, 0.32);
     box(beam, s * 1.03, 0.4, 4.25, 0.33, 0.8, 0.36);
     box(honey, s * 1.03, 0.81, 4.25, 0.41, 0.09, 0.41);
   }
   box(oak, 0, -0.015, 4.33, 1.84, 0.12, 0.51);
   rug(scarlet, 0, 3.43, 1.65, 1.14);
-  rug(tealRug, -2.46, 0.96, 4.08, 3.23);
-  rug(scarlet, 4.55, 0.31, 3.42, 2.42);
+
   const lampGlass = basic({ color: 0xffebac });
   function lamp(x, y, z, k = 1) {
     cyl(beam, x, y + 0.04 * k, z, 0.35 * k, 0.08 * k);
@@ -332,9 +338,9 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
             intensity = 0.83 + 0.16 * sin(q * 20 + y * 0.008),
             j = 4 * (64 * y + x);
           const trim = q > 0.91 || y > 151 || Math.abs(y - 100) < 5;
-          data[j] = trim ? 255 : 190 * intensity;
-          data[j + 1] = trim ? 201 : 56 * intensity;
-          data[j + 2] = trim ? 114 : 42 * intensity;
+          data[j] = trim ? 255 : (florist ? 36 : hall ? 49 : 190) * intensity;
+          data[j + 1] = trim ? 201 : (florist ? 123 : hall ? 77 : 56) * intensity;
+          data[j + 2] = trim ? 114 : (florist ? 112 : hall ? 129 : 42) * intensity;
           data[j + 3] = 255;
         }
       }
@@ -342,6 +348,9 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       for (let i = 8; i < 150; i += 16) O(11, i, 2, 2, '#ffd896');
     }),
   );
+  if (florist || hall) {
+    plaster.color.setHex(florist ? 0xd9ffe9 : 0xdce8ff);
+  }
   curtain.alphaTest = 0.5;
   const paneGlow = [];
   for (let x of [-2.54, 2.54]) {
@@ -374,67 +383,9 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     opacity: 0.39,
   });
   for (let x of [-2.54, 2.54]) flat(sunPrint, x + 1.09, -0.95, 3.13, 3.35, 0.053);
-  // Brick fireplace and split logs below the west chimney.
-  await pause();
-  const fx = -5.42,
-    fire = [];
-  box(beam, fx, 1.82, -3.77, 2.46, 3.62, 0.82);
-  box(edge, fx, 0.71, -3.27, 1.65, 1.33, 0.26);
-  for (let j = 0; j < 15; j++)
-    for (let i = 0; i < 6; i++) {
-      if (j < 6 && i > 0 && i < 5) continue;
-      box(
-        choose([0x984231, 0xb85d3d, 0x914535, 0xc27953]),
-        fx + (i - 2.5) * 0.41,
-        0.125 + 0.24 * j,
-        -3.29,
-        0.395,
-        0.221,
-        0.29,
-      );
-    }
-  box(beam, fx, 1.69, -3.23, 2.73, 0.21, 0.78);
-  box(oak, fx, 1.8, -3.22, 2.8, 0.09, 0.8);
-  box(0x83615a, fx, 0.073, -2.93, 2.74, 0.145, 1.41);
-  for (let i = -2; i <= 2; i++) box(0xb18b70, fx + i * 0.54, 0.16, -2.65, 0.524, 0.14, 0.76);
-  block(fx, -3.18, 2.66, 1.94);
-  for (let i of [-1, 1]) {
-    cyl(beam, fx, 0.35, -2.89 + i * 0.13, 0.23, 1.32, 1.57 + i * 0.12);
-    box(iron, fx + i * 0.57, 0.37, -2.57, 0.068, 0.43, 0.07);
-  }
-  for (let j = 0; j < 2; j++) box(iron, fx, 0.34 + j * 0.16, -2.57, 1.3, 0.044, 0.064);
-  const orange = basic({ color: 0xff6819 }),
-    gold = basic({ color: 0xffdf5a });
-  for (let j = 0; j < 14; j++) {
-    const flame = new T.Mesh(sphere, j < 7 ? orange : gold);
-    flame.position.set(fx + ((j % 7) - 3) * 0.145, 0.58, j < 7 ? -2.87 : -2.73);
-    fire.push(flame);
-    world.add(flame);
-  }
-  const blaze = glow(fx, 0.78, -2.51, 2.95, 0xff710d, 0.86);
-  lamp(-6.34, 1.845, -3.22, 0.89);
-  pot(-4.52, 1.845, -3.28, 0.36, jade, 2);
-  const clock = surface(
-    paint(112, 112, (c, B, O) => {
-      B(0, 0, 112, 112, '#684033');
-      O(56, 56, 48, 48, '#ffc45e');
-      O(56, 56, 43, 43, '#ffedc5');
-      for (let j = 0; j < 12; j++)
-        O(56 + sin((j * pi) / 6) * 36, 56 + cos((j * pi) / 6) * 36, 2.2, 2.2, '#472131');
-      O(56, 56, 5, 5, '#522d2b');
-    }),
-  );
-  box(beam, fx, 2.68, -3.09, 1.17, 1.17, 0.16);
-  add(plane, clock, fx, 2.68, -2.995, 1.08, 1.08, 1);
-  const hand = new T.Mesh(cube, own(new T.MeshLambertMaterial({ color: edge })));
-  world.add(hand);
-  const minute = new T.Mesh(cube, hand.material);
-  world.add(minute);
-  minute.scale.set(0.035, 0.32, 0.03);
-  // Storage, pottery and open bookshelves.
   function cabinet(x, z, w, h, d) {
     shadow(x, z, 1.6 * w, d * 2);
-    box(beam, x, h * 0.5, z, w, h, d);
+    box(beam, x, (h - 0.1) * 0.5, z, w, h - 0.1, d);
     box(oak, x, h - 0.05, z, w + 0.12, 0.1, d + 0.1);
     for (let i of [-1, 1]) {
       box(pine, x + i * w * 0.24, h * 0.49, z + d / 2, w * 0.444, h * 0.76, 0.065);
@@ -442,10 +393,6 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     }
     block(x, z, w, d);
   }
-  cabinet(0, -3.53, 1.99, 0.93, 0.94);
-  box(beam, 0, 2, -3.87, 1.95, 2.3, 0.22);
-  for (let s of [-1, 1]) box(wood, s * 0.94, 2, -3.61, 0.13, 2.3, 0.65);
-  for (let y of [1.54, 2.24, 2.98]) box(oak, 0, y, -3.59, 2.05, 0.093, 0.73);
   function books(x, y, z, n) {
     for (let j = 0; j < n; j++) {
       let h = 0.34 + rand() * 0.21;
@@ -453,18 +400,6 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       for (let k of [0.065, h - 0.06]) box(brass, x + j * 0.14, y + k, z + 0.17, 0.122, 0.023, 0.012);
     }
   }
-  books(-0.77, 1.59, -3.5, 8);
-  books(-0.17, 2.29, -3.5, 7);
-  books(0.28, 0.93, -3.5, 4);
-  jug(-0.55, 2.29, -3.51, 0.53, cream);
-  jug(0.57, 1.59, -3.5, 0.46, jade);
-  jug(-0.62, 0.93, -3.5, 0.44, clay);
-  pot(-0.11, 0.93, -3.5, 0.35, jade);
-  pot(0.35, 3.03, -3.56, 0.4, clay, 1);
-  cabinet(-2.55, -3.39, 2.48, 0.97, 1.2);
-  pot(-3.32, 0.97, -3.53, 0.38, jade, 1);
-  for (let i = 0; i < 4; i++) cyl(cream, -1.79, 0.993 + i * 0.04, -3.26, 0.63, 0.045);
-  jug(-2.14, 0.97, -3.58, 0.52, clay);
   const handle = own(new T.TorusGeometry(0.5, 0.09, 6, 16));
   function kettle(x, y, z, m) {
     ball(m, x, y + 0.22, z, 0.56, 0.44, 0.53);
@@ -473,27 +408,18 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     add(handle, m, x + 0.26, y + 0.25, z, 0.34, 0.33, 0.32);
     cyl(m, x - 0.29, y + 0.26, z, 0.125, 0.38, 0.85);
   }
-  kettle(-2.72, 0.97, -3.12, iron);
   function table(x, z, w, h, d) {
     shadow(x, z, w * 1.66, d * 1.65);
     for (let i of [-1, 1])
       for (let j of [-1, 1]) {
         let a = x + i * (w / 2 - 0.14),
           b = z + j * (d / 2 - 0.13);
-        box(wood, a, h / 2, b, 0.12, h, 0.12);
+        box(wood, a, (h - 0.11) / 2, b, 0.12, h - 0.11, 0.12);
         box(beam, a, 0.105, b, 0.15, 0.14, 0.15);
       }
     box(beam, x, h - 0.14, z, w - 0.09, 0.17, d - 0.08);
-    box(oak, x, h - 0.054, z, w, 0.108, d);
-    flat(pine, x, z, w, d, h + 0.006);
+    box(pine, x, h - 0.054, z, w, 0.108, d);
     block(x, z, w, d);
-  }
-  table(2.52, -3.38, 2.25, 0.93, 1.11);
-  books(1.61, 0.94, -3.61, 4);
-  lamp(3.3, 0.94, -3.47, 1.12);
-  for (let s of [-1, 1]) {
-    box(cream, 2.56 + s * 0.175, 0.967, -3.23, 0.35, 0.054, 0.5, 0, 0, s * 0.09);
-    for (let i = 0; i < 5; i++) box(wood, 2.56 + s * 0.18, 1.004, -3.36 + i * 0.058, 0.215, 0.009, 0.012);
   }
   function stool(x, z) {
     shadow(x, z, 1.14, 1);
@@ -503,95 +429,292 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     ball(clay, x, 0.607, z, 0.69, 0.14, 0.69);
     block(x, z, 0.68, 0.68);
   }
-  stool(2.46, -2.19);
-  table(-2.39, 0.96, 1.87, 0.86, 1.36);
-  stool(-3.85, 0.94);
-  stool(-1.03, 0.98);
-  flat(scarlet, -2.37, 0.96, 0.76, 1.355, 0.873);
-  jug(-2.39, 0.88, 0.65, 0.43, jade);
-  add(plane, foliage[2], -2.39, 1.444, 0.65, 0.78, 0.46, 1, -0.28);
-  kettle(-1.86, 0.864, 1.17, cream);
-  for (let x of [-2.9, -2.51]) {
-    cyl(cream, x, 0.966, 1.25, 0.205, 0.19);
-    cyl(beam, x, 1.064, 1.25, 0.16, 0.012);
-  }
-  // Bed with turned posts, quilted cover, embroidered hem and a reading lamp.
-  await pause();
-  const bx = 5.28;
-  // A small spring landscape above the headboard.
-  const landscape = surface(
-    paint(120, 64, (c, B, O, P) => {
-      B(0, 0, 120, 64, '#ffd795');
-      O(71, 17, 10, 10, '#fff5d1');
-      P([0, 41, 34, 13, 61, 34, 96, 20, 120, 41, 120, 64, 0, 64], '#73919b');
-      P([0, 51, 27, 37, 68, 41, 94, 26, 120, 40, 120, 64, 0, 64], '#3c6869');
-      B(0, 45, 120, 19, '#6facad');
-      for (let i = 0; i < 60; i++) B(rand() * 120, 45 + rand() * 18, rand() * 12, 1, '#ffe8b4aa');
-      c.drawImage(art.plants[0], -14, 1, 68, 69);
-      c.drawImage(art.plants[1], 94, 18, 52, 52);
-      grain(c, 120, 64, 3900);
-    }),
-  );
-  box(beam, bx, 2.58, -4.09, 1.79, 1.06, 0.13);
-  box(honey, bx, 2.58, -4, 1.66, 0.96, 0.07);
-  add(plane, landscape, bx, 2.58, -3.954, 1.56, 0.86, 1);
 
-  shadow(bx, -1.94, 3.85, 5.57);
-  box(beam, bx, 0.43, -1.91, 2.46, 0.44, 3.64);
-  box(pine, bx, 1.02, -3.74, 2.48, 1.52, 0.18);
-  box(pine, bx, 0.58, -0.1, 2.48, 0.68, 0.17);
-  for (let s of [-1, 1])
-    for (let j of [-3.74, -0.1]) {
-      const h = j < -1 ? 1.94 : 1.04;
-      cyl(wood, bx + s * 1.22, h / 2, j, 0.185, h);
-      ball(honey, bx + s * 1.22, h, j, 0.258, 0.258, 0.258);
-    }
-  block(bx, -1.91, 2.63, 3.86);
-  box(cream, bx, 0.754, -1.93, 2.31, 0.31, 3.46);
-  for (let s of [-1, 1]) ball(0xfff1d4, bx + s * 0.51, 1.026, -3.09, 1.03, 0.31, 0.71, -0.25, 0, s * 0.075);
-  box(clay, bx, 0.807, -1.44, 2.43, 0.391, 2.42);
-  const quilt = surface(
-    paint(192, 192, (c, B, O, P) => {
-      for (let j = 0; j < 6; j++)
-        for (let i = 0; i < 6; i++) {
-          const x = 32 * i,
-            y = 32 * j,
-            k = (i + j) % 2;
-          B(x, y, 32, 32, k ? '#a93129' : '#e77151');
-          P([x + 16, y + 2, x + 30, y + 16, x + 16, y + 30, x + 2, y + 16], k ? '#d8513b' : '#f6bc7c');
-          for (let a = 0; a < 5; a++)
-            O(x + 16 + sin(a * 1.257) * 5, y + 16 + cos(a * 1.257) * 5, 3, 3, k ? '#ffdfac' : '#fff0be');
-          O(x + 16, y + 16, 2, 2, '#e3912c');
-        }
-      grain(c, 192, 192, 9200);
-    }),
-  );
-  flat(quilt, bx, -1.44, 2.428, 2.42, 1.009);
-  box(cream, bx, 1.013, -2.575, 2.43, 0.088, 0.303);
-  box(honey, bx, 1.06, -2.503, 2.43, 0.012, 0.034);
-  cabinet(5.69, 2.85, 1.87, 0.86, 1.02);
-  lamp(6.22, 0.86, 2.86, 1.15);
-  pot(5.26, 0.86, 2.81, 0.456, jade, 2);
-  for (let [x, z, s] of [
-    [-6.31, 3.18, 0.875],
-    [-5.52, 3.61, 0.53],
-    [-6.48, -1.6, 0.66],
-    [6.43, 0.8, 0.57],
-    [1.84, 3.53, 0.55],
-    [-1.87, 3.57, 0.56],
-  ]) {
-    pot(x, 0, z, s, clay, 1);
-    block(x, z, s, s);
-  }
-  for (let x of [-6.33, -5.32]) {
-    for (let j = 0; j < 4; j++)
-      for (let k = 0; k < 3 - j; k++) {
-        const a = x + (k - 1 + j * 0.5) * 0.31;
-        add(tube, beam, a, 0.16 + j * 0.26, -0.64, 0.324, 0.884, 0.324, pi / 2);
-        add(tube, honey, a, 0.16 + j * 0.26, -0.19, 0.25, 0.034, 0.25, pi / 2);
+  async function home() {
+    rug(tealRug, -2.46, 0.96, 4.08, 3.23);
+    rug(scarlet, 4.55, 0.31, 3.42, 2.42);
+    // Brick fireplace and split logs below the west chimney.
+    await pause();
+    const fx = -5.42,
+      fire = [];
+    box(beam, fx, 1.82, -3.77, 2.46, 3.62, 0.82);
+    box(edge, fx, 0.71, -3.27, 1.65, 1.33, 0.26);
+    for (let j = 0; j < 15; j++)
+      for (let i = 0; i < 6; i++) {
+        if (j < 6 && i > 0 && i < 5) continue;
+        box(
+          choose([0x984231, 0xb85d3d, 0x914535, 0xc27953]),
+          fx + (i - 2.5) * 0.41,
+          0.125 + 0.24 * j,
+          -3.29,
+          0.395,
+          0.221,
+          0.29,
+        );
       }
+    box(beam, fx, 1.69, -3.23, 2.73, 0.21, 0.78);
+    box(oak, fx, 1.8, -3.22, 2.8, 0.09, 0.8);
+    box(0x83615a, fx, 0.073, -2.93, 2.74, 0.145, 1.41);
+    for (let i = -2; i <= 2; i++) box(0xb18b70, fx + i * 0.54, 0.16, -2.65, 0.524, 0.14, 0.76);
+    block(fx, -3.18, 2.66, 1.94);
+    for (let i of [-1, 1]) {
+      cyl(beam, fx, 0.35, -2.89 + i * 0.13, 0.23, 1.32, 1.57 + i * 0.12);
+      box(iron, fx + i * 0.57, 0.37, -2.57, 0.068, 0.43, 0.07);
+    }
+    for (let j = 0; j < 2; j++) box(iron, fx, 0.34 + j * 0.16, -2.57, 1.3, 0.044, 0.064);
+    const orange = basic({ color: 0xff6819 }),
+      gold = basic({ color: 0xffdf5a });
+    for (let j = 0; j < 14; j++) {
+      const flame = new T.Mesh(sphere, j < 7 ? orange : gold);
+      flame.position.set(fx + ((j % 7) - 3) * 0.145, 0.58, j < 7 ? -2.87 : -2.73);
+      fire.push(flame);
+      world.add(flame);
+    }
+    const blaze = glow(fx, 0.78, -2.51, 2.95, 0xff710d, 0.86);
+    lamp(-6.34, 1.845, -3.22, 0.89);
+    pot(-4.52, 1.845, -3.28, 0.36, jade, 2);
+    const clock = surface(
+      paint(112, 112, (c, B, O) => {
+        B(0, 0, 112, 112, '#684033');
+        O(56, 56, 48, 48, '#ffc45e');
+        O(56, 56, 43, 43, '#ffedc5');
+        for (let j = 0; j < 12; j++)
+          O(56 + sin((j * pi) / 6) * 36, 56 + cos((j * pi) / 6) * 36, 2.2, 2.2, '#472131');
+        O(56, 56, 5, 5, '#522d2b');
+      }),
+    );
+    box(beam, fx, 2.68, -3.09, 1.17, 1.17, 0.16);
+    add(plane, clock, fx, 2.68, -2.995, 1.08, 1.08, 1);
+    const hand = new T.Mesh(cube, own(new T.MeshLambertMaterial({ color: edge })));
+    world.add(hand);
+    const minute = new T.Mesh(cube, hand.material);
+    world.add(minute);
+    minute.scale.set(0.035, 0.32, 0.03);
+    // Storage, pottery and open bookshelves.
+    cabinet(0, -3.53, 1.99, 0.93, 0.94);
+    box(beam, 0, 1.94, -3.87, 1.95, 2.18, 0.22);
+    for (let s of [-1, 1]) box(wood, s * 0.94, 2, -3.61, 0.13, 2.3, 0.65);
+    for (let y of [1.54, 2.24, 2.98]) box(oak, 0, y, -3.59, 2.05, 0.093, 0.73);
+    books(-0.77, 1.59, -3.5, 8);
+    books(-0.17, 2.29, -3.5, 7);
+    books(0.28, 0.93, -3.5, 4);
+    jug(-0.55, 2.29, -3.51, 0.53, cream);
+    jug(0.57, 1.59, -3.5, 0.46, jade);
+    jug(-0.62, 0.93, -3.5, 0.44, clay);
+    pot(-0.11, 0.93, -3.5, 0.35, jade);
+    pot(0.35, 3.03, -3.56, 0.4, clay, 1);
+    cabinet(-2.55, -3.39, 2.48, 0.97, 1.2);
+    pot(-3.32, 0.97, -3.53, 0.38, jade, 1);
+    for (let i = 0; i < 4; i++) cyl(cream, -1.79, 0.993 + i * 0.04, -3.26, 0.63, 0.045);
+    jug(-2.14, 0.97, -3.58, 0.52, clay);
+    kettle(-2.72, 0.97, -3.12, iron);
+    table(2.52, -3.38, 2.25, 0.93, 1.11);
+    books(1.61, 0.94, -3.61, 4);
+    lamp(3.3, 0.94, -3.47, 1.12);
+    for (let s of [-1, 1]) {
+      box(cream, 2.56 + s * 0.175, 0.967, -3.23, 0.35, 0.054, 0.5, 0, 0, s * 0.09);
+      for (let i = 0; i < 5; i++) box(wood, 2.56 + s * 0.18, 1.004, -3.36 + i * 0.058, 0.215, 0.009, 0.012);
+    }
+    stool(2.46, -2.19);
+    table(-2.39, 0.96, 1.87, 0.86, 1.36);
+    stool(-3.85, 0.94);
+    stool(-1.03, 0.98);
+    flat(scarlet, -2.37, 0.96, 0.76, 1.355, 0.876);
+    jug(-2.39, 0.88, 0.65, 0.43, jade);
+    add(plane, foliage[2], -2.39, 1.444, 0.65, 0.78, 0.46, 1, -0.28);
+    kettle(-1.86, 0.864, 1.17, cream);
+    for (let x of [-2.9, -2.51]) {
+      cyl(cream, x, 0.966, 1.25, 0.205, 0.19);
+      cyl(beam, x, 1.064, 1.25, 0.16, 0.012);
+    }
+    // Bed with turned posts, quilted cover, embroidered hem and a reading lamp.
+    await pause();
+    const bx = 5.28;
+    // A small spring landscape above the headboard.
+    const landscape = surface(
+      paint(120, 64, (c, B, O, P) => {
+        B(0, 0, 120, 64, '#ffd795');
+        O(71, 17, 10, 10, '#fff5d1');
+        P([0, 41, 34, 13, 61, 34, 96, 20, 120, 41, 120, 64, 0, 64], '#73919b');
+        P([0, 51, 27, 37, 68, 41, 94, 26, 120, 40, 120, 64, 0, 64], '#3c6869');
+        B(0, 45, 120, 19, '#6facad');
+        for (let i = 0; i < 60; i++) B(rand() * 120, 45 + rand() * 18, rand() * 12, 1, '#ffe8b4aa');
+        c.drawImage(art.plants[0], -14, 1, 68, 69);
+        c.drawImage(art.plants[1], 94, 18, 52, 52);
+        grain(c, 120, 64, 780);
+      }),
+    );
+    box(beam, bx, 2.58, -4.09, 1.79, 1.06, 0.13);
+    box(honey, bx, 2.58, -4, 1.66, 0.96, 0.07);
+    add(plane, landscape, bx, 2.58, -3.954, 1.56, 0.86, 1);
+
+    shadow(bx, -1.94, 3.85, 5.57);
+    box(beam, bx, 0.43, -1.91, 2.46, 0.44, 3.64);
+    box(pine, bx, 1.02, -3.74, 2.48, 1.52, 0.18);
+    box(pine, bx, 0.58, -0.1, 2.48, 0.68, 0.17);
+    for (let s of [-1, 1])
+      for (let j of [-3.74, -0.1]) {
+        const h = j < -1 ? 1.94 : 1.04;
+        cyl(wood, bx + s * 1.22, h / 2, j, 0.185, h);
+        ball(honey, bx + s * 1.22, h, j, 0.258, 0.258, 0.258);
+      }
+    block(bx, -1.91, 2.63, 3.86);
+    box(cream, bx, 0.754, -1.93, 2.31, 0.31, 3.46);
+    for (let s of [-1, 1]) ball(0xfff1d4, bx + s * 0.51, 1.026, -3.09, 1.03, 0.31, 0.71, -0.25, 0, s * 0.075);
+    box(clay, bx, 0.802, -1.44, 2.43, 0.38, 2.42);
+    const quilt = surface(
+      paint(192, 192, (c, B, O, P) => {
+        for (let j = 0; j < 6; j++)
+          for (let i = 0; i < 6; i++) {
+            const x = 32 * i,
+              y = 32 * j,
+              k = (i + j) % 2;
+            B(x, y, 32, 32, k ? '#a93129' : '#e77151');
+            P([x + 16, y + 2, x + 30, y + 16, x + 16, y + 30, x + 2, y + 16], k ? '#d8513b' : '#f6bc7c');
+            for (let a = 0; a < 5; a++)
+              O(x + 16 + sin(a * 1.257) * 5, y + 16 + cos(a * 1.257) * 5, 3, 3, k ? '#ffdfac' : '#fff0be');
+            O(x + 16, y + 16, 2, 2, '#e3912c');
+          }
+        grain(c, 192, 192, 9200);
+      }),
+    );
+    flat(quilt, bx, -1.44, 2.428, 2.42, 1.009);
+    box(cream, bx, 1.02, -2.575, 2.45, 0.088, 0.303);
+    box(honey, bx, 1.073, -2.503, 2.43, 0.012, 0.034);
+    cabinet(5.69, 2.85, 1.87, 0.86, 1.02);
+    lamp(6.22, 0.86, 2.86, 1.15);
+    pot(5.26, 0.86, 2.81, 0.456, jade, 2);
+    for (let [x, z, s] of [
+      [-6.31, 3.18, 0.875],
+      [-5.52, 3.61, 0.53],
+      [-6.48, -1.6, 0.66],
+      [6.43, 0.8, 0.57],
+      [1.84, 3.53, 0.55],
+      [-1.87, 3.57, 0.56],
+    ]) {
+      pot(x, 0, z, s, clay, 1);
+      block(x, z, s, s);
+    }
+    for (let x of [-6.33, -5.32]) {
+      for (let j = 0; j < 4; j++)
+        for (let k = 0; k < 3 - j; k++) {
+          const a = x + (k - 1 + j * 0.5) * 0.31;
+          add(tube, beam, a, 0.16 + j * 0.26, -0.64, 0.324, 0.884, 0.324, pi / 2);
+          add(tube, honey, a, 0.16 + j * 0.26, -0.19, 0.25, 0.034, 0.25, pi / 2);
+        }
+    }
+    block(-5.81, -0.64, 2.03, 0.92);
+
+    let stokedUntil = 0;
+    return {
+      name: '农舍',
+      help: '沿红毯出门',
+      focus: [fx, 1.03, -2.16, 0xff8326, 6.1],
+      lighting(minutes) {
+        const a = (minutes * pi) / 360,
+          b = (minutes * pi) / 30;
+        minute.position.set(fx + 0.16 * sin(b), 2.68 + 0.16 * cos(b), -2.961);
+        minute.rotation.z = -b;
+        hand.scale.set(0.046, 0.26, 0.033);
+        hand.position.set(fx + 0.13 * sin(a), 2.68 + 0.13 * cos(a), -2.95);
+        hand.rotation.z = -a;
+      },
+      frame(t, mode, hearth) {
+        const flicker = 0.87 + 0.092 * sin(17 * t) + 0.07 * sin(10 * t);
+        // The visible flame dances. Reflected light on furniture varies much more gently.
+        hearth.intensity =
+          (3.76 + mode + (performance.now() < stokedUntil ? 6 : 0)) *
+          (1 + 0.019 * sin(4 * t) + 0.016 * sin(6 * t));
+        blaze.material.opacity = flicker;
+        fire.forEach((f, i) => {
+          const h = (0.42 + 0.23 * sin(t * 8 + i * 13) + 0.28 * cos(t * 6 + i * 5)) * (i < 7 ? 1 : 0.8);
+          f.scale.set(0.21, 0.29 + Math.abs(h), 0.19);
+          f.position.y = 0.55 + Math.abs(h) * 0.37;
+          f.rotation.z = 0.31 * sin(t * 9 + i);
+        });
+      },
+      objects: [
+        {
+          box: [fx, -3.26, 2.57, 1.62, 1.91],
+          label: '添柴',
+          use() {
+            stokedUntil = performance.now() + 6000;
+            say('炉火更旺了。');
+          },
+        },
+        {
+          box: [bx, -1.91, 2.61, 3.85, 1.11],
+          label: '小憩',
+          use: () => say('歇了一会儿。'),
+        },
+        { box: [2.52, -3.35, 2.24, 1.18, 1.28], label: '看笔记', use: report },
+        {
+          box: [0, -3.46, 2, 1.02, 3.1],
+          label: '翻阅',
+          use: () => say('浇水后，次日收获。'),
+        },
+        { box: [-2.39, 0.96, 1.87, 1.36, 1.36], label: '喝茶', use: () => say('热茶里有淡淡的桃花香') },
+        { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看', use: () => say('灶台上温着一壶桃花茶') },
+        {
+          box: [5.69, 2.85, 1.87, 1.02, 1.14],
+          label: '打开',
+          use: () => say('一枚桃花书签。'),
+        },
+      ],
+    };
   }
-  block(-5.81, -0.64, 2.03, 0.92);
+  const room = furnish
+    ? await furnish({
+        id,
+        T,
+        world,
+        own,
+        pause,
+        paint,
+        surface,
+        basic,
+        choose,
+        rand,
+        say,
+        add,
+        box,
+        cyl,
+        ball,
+        flat,
+        plane,
+        tube,
+        cone,
+        sphere,
+        cube,
+        handle,
+        block,
+        glow,
+        shadow,
+        lamp,
+        pot,
+        jug,
+        cabinet,
+        table,
+        stool,
+        kettle,
+        books,
+        rug,
+        scarlet,
+        tealRug,
+        foliage,
+        wood,
+        oak,
+        honey,
+        beam,
+        edge,
+        brass,
+        iron,
+        cream,
+        clay,
+        jade,
+        pine,
+      })
+    : await home();
   for (let s of [-1, 1]) {
     lamp(s * 7.08, 1.53, 1.1, 1.12);
     pot(s * 7.06, 1.53, 4.24, 0.44, jade, 2);
@@ -627,7 +750,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
     world.add(l);
     return l;
   }
-  const hearth = light(fx, 1.03, -2.16, 0xff8326, 6.1);
+  const hearth = light(...room.focus);
   const lights = [
     light(3.27, 1.83, -2.98, 0xffad53, 5.5),
     light(6.12, 1.72, 2.52, 0xffa545, 4.6),
@@ -648,8 +771,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
   );
   dust.frustumCulled = false;
   world.add(dust);
-  let mode = 0,
-    stokedUntil = 0;
+  let mode = 0;
   function lighting({ mood, minutes, mix, color }) {
     mode = mood;
     sky.intensity = mix(1.46, 1.27, 0.98);
@@ -664,13 +786,8 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       color(o.material.color, 0xffe198, 0xff7a32, 0x6699ff);
     });
     lights.forEach((o) => (o.intensity = mix(1.12, 3.13, 5.56)));
-    const a = (minutes * pi) / 360,
-      b = (minutes * pi) / 30;
-    minute.position.set(fx + 0.16 * sin(b), 2.68 + 0.16 * cos(b), -2.961);
-    minute.rotation.z = -b;
-    hand.scale.set(0.046, 0.26, 0.033);
-    hand.position.set(fx + 0.13 * sin(a), 2.68 + 0.13 * cos(a), -2.95);
-    hand.rotation.z = -a;
+    hearth.intensity = mix(1.8, 3.1, 5.7);
+    room.lighting?.(minutes);
   }
   function frame(t, running, x, z) {
     const follow = Math.max(0.04, 1 - camera.aspect * 0.63);
@@ -678,15 +795,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       cz = 0.12 + z * 0.083;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
-    const flicker = 0.87 + 0.092 * sin(17 * t) + 0.07 * sin(10 * t);
-    hearth.intensity = (4.3 + mode + (performance.now() < stokedUntil ? 8 : 0)) * flicker;
-    blaze.material.opacity = flicker;
-    fire.forEach((f, i) => {
-      const h = (0.42 + 0.23 * sin(t * 8 + i * 13) + 0.28 * cos(t * 6 + i * 5)) * (i < 7 ? 1 : 0.8);
-      f.scale.set(0.21, 0.29 + Math.abs(h), 0.19);
-      f.position.y = 0.55 + Math.abs(h) * 0.37;
-      f.rotation.z = 0.31 * sin(t * 9 + i);
-    });
+    room.frame?.(t, mode, hearth);
     for (let i = 0; i < 80; i++) {
       const h = (i * 1.37 + t * 0.19) % 3.3;
       pivot.position.set(
@@ -700,7 +809,7 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
       dust.setMatrixAt(i, pivot.matrix);
     }
     dust.instanceMatrix.needsUpdate = true;
-    return '查看农舍';
+    return room.name;
   }
   return {
     textures: Array.from(owned).filter((o) => o.isTexture),
@@ -717,39 +826,13 @@ export async function createCottage({ pause, T, camera, paint, tex, aura, art, s
         sign: 1,
         box: [0, 3.65, 1.86, 1.51, 0.12],
         label: '出门',
-        to: 'farm',
-        arrival: [-3.58, -1.15, 0],
+        to: entrance.from,
+        arrival: entrance.returnAt,
       },
     ],
-    help: '轻点身旁的家具 · 向下走过红毯出门',
-    objects: [
-      {
-        box: [fx, -3.26, 2.57, 1.62, 1.91],
-        label: '添柴',
-        use() {
-          stokedUntil = performance.now() + 6000;
-          say('添了些木柴，炉火更旺了');
-        },
-      },
-      {
-        box: [bx, -1.91, 2.61, 3.85, 1.11],
-        label: '小憩',
-        use: () => say('在柔软的被子上歇了一会儿。'),
-      },
-      { box: [2.52, -3.35, 2.24, 1.18, 1.28], label: '读牧场笔记', use: report },
-      {
-        box: [0, -3.46, 2, 1.02, 3.1],
-        label: '翻种植手册',
-        use: () => say('萝卜 · 播种后浇水，过了午夜就能收获'),
-      },
-      { box: [-2.39, 0.96, 1.87, 1.36, 1.36], label: '喝茶', use: () => say('热茶里有淡淡的桃花香') },
-      { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看灶台', use: () => say('灶台上温着一壶桃花茶') },
-      {
-        box: [5.69, 2.85, 1.87, 1.02, 1.14],
-        label: '翻看抽屉',
-        use: () => say('抽屉里收着一枚晒干的桃花书签'),
-      },
-    ],
+    help: room.help,
+    objects: room.objects,
+    indoor: true,
     fov: (a) => Math.min(26, Math.max(21.7, 35.4 / a)),
     floor: () => 0.032,
     walk: (x, z) =>
