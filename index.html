@@ -1,17 +1,300 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>桃溪小筑 · 春日牧场</title>
-<style>
-*{box-sizing:border-box;user-select:none;-webkit-user-select:none}body{margin:0;background:#211b20;color:#fff0ca;font:15px Georgia,"Songti SC",serif;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:max(env(safe-area-inset-left),3%);right:max(env(safe-area-inset-right),3%);display:flex;justify-content:space-between;align-items:center;pointer-events:none}header{top:4%}footer{bottom:max(4%,env(safe-area-inset-bottom));align-items:end}button,.label{color:inherit;pointer-events:auto;font:inherit;padding:8px 15px;background:linear-gradient(#482e22ed,#261919e8);border:1px solid #efce87;box-shadow:0 3px 9px #170c0980,inset 0 0 0 3px #372018,inset 0 0 0 4px #b7885a;border-radius:6px;letter-spacing:1.5px;text-shadow:0 1px 2px #30180a}button{cursor:pointer}button:hover{color:#ffdb8a;filter:brightness(1.18)}.label{font-weight:bold;letter-spacing:4px;font-size:18px}.label i{color:#ffd889;margin-right:7px;font:21px Georgia}#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:15%;max-width:90%;text-align:center;pointer-events:none;transition:opacity .3s;opacity:0}#keys{font:14px system-ui;letter-spacing:1px;text-shadow:0 1px 4px #0d0a08,0 1px 3px #000}#sun{color:#ffdb8a}#help{display:none}#start{position:absolute;inset:45% 0;text-align:center}body.hide header,body.hide footer{display:none}
-@media(pointer:coarse),(max-width:740px){#keys{display:none}#help{display:block}button,.label{font-size:13px;letter-spacing:1px;padding:9px 12px}.label i{font-size:14px}}
-</style>
-<div id="start">春日将至 …</div>
-<script src="three.min.js"></script>
-<header><span class="label"><i>✿</i>桃溪小筑</span><button id="time" title="切换时段 T"><span id="sun">☀</span>　<span id="clock">春 1 日 · 08:00</span></button></header>
-<div id="msg" class="label" role="status"></div>
-<footer><span id="keys">WASD 移动　·　T 换光　·　H 隐藏界面</span><button id="help">操作</button><button id="act">E　照料菜地</button></footer>
-<script src="art.js"></script>
-<script src="farm.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#32271f" />
+  <title>桃溪牧语 · 春日牧场</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      background: #211b20;
+      color: #fff0ca;
+      font:
+        15px Georgia,
+        'Songti SC',
+        'Noto Serif SC',
+        serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+    header,
+    footer {
+      position: fixed;
+      left: max(env(safe-area-inset-left), 2.6%);
+      right: max(env(safe-area-inset-right), 2.6%);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+    header {
+      top: max(4%, env(safe-area-inset-top));
+    }
+    footer {
+      bottom: max(4%, env(safe-area-inset-bottom));
+      align-items: end;
+    }
+    button,
+    .label,
+    #keys {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: inherit;
+      pointer-events: auto;
+      font: inherit;
+      padding: 8px 13px;
+      background: linear-gradient(#54331ded, #281714ed);
+      border: 1px solid #ffdc91;
+      box-shadow:
+        0 2px 4px #190f0a9c,
+        inset 0 0 0 2px #331d14,
+        inset 0 0 0 3px #b68856;
+      border-radius: 8px;
+      letter-spacing: 1.5px;
+      text-shadow: 0 1px 2px #30180a;
+    }
+    button {
+      cursor: pointer;
+      min-height: 40px;
+    }
+    button:hover {
+      color: #fff3c3;
+      filter: brightness(1.13);
+    }
+    .label {
+      font-weight: bold;
+      letter-spacing: 3px;
+      font-size: 17px;
+    }
+    .label svg {
+      width: 24px;
+      height: 24px;
+    }
+    #msg {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 13%;
+      max-width: 94%;
+      width: max-content;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      opacity: 0;
+      font-size: 15px;
+      letter-spacing: 1px;
+    }
+    #keys {
+      font: 13px system-ui;
+      letter-spacing: 1px;
+      pointer-events: none;
+    }
+    kbd {
+      border-radius: 4px;
+      background: #fff0c6;
+      box-shadow: 0 2px #c5985b;
+      color: #4b3022;
+      text-shadow: none;
+      padding: 1px 5px;
+      font: bold 13px Georgia;
+    }
+    #time {
+      flex-direction: column;
+      gap: 1px;
+      padding: 5px 6px;
+      font-weight: bold;
+    }
+    #time > span {
+      display: flex;
+      align-items: center;
+      background: linear-gradient(#fff4d3, #efd6a4);
+      color: #482719;
+      text-shadow: none;
+      border-radius: 5px;
+      padding: 1px 10px;
+    }
+    #sun {
+      color: #ac5e23;
+      margin-right: 6px;
+      font-size: 20px;
+    }
+    #money {
+      font: bold 13px Georgia;
+      color: #ffde91;
+      margin-top: 2px;
+    }
+    #money:before {
+      content: '◉  ';
+    }
+    #help {
+      display: none;
+    }
+    #start {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #212528 url('meadow.jpg') center/cover;
+      color: #fff3ce;
+      font-size: 20px;
+      letter-spacing: 6px;
+      text-shadow: 0 2px 6px #281b14;
+      z-index: 3;
+    }
+    #start:before {
+      position: absolute;
+      content: '';
+      inset: 0;
+      background: #26150b7a;
+      backdrop-filter: blur(12px);
+      z-index: -1;
+    }
+    body.hide header,
+    body.hide footer,
+    body.hide #msg {
+      display: none;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: end;
+    }
+    #music {
+      font: bold 20px Georgia;
+      color: #ffdf94;
+      padding: 7px 12px;
+      position: relative;
+      min-width: 42px;
+      justify-content: center;
+    }
+    #music[aria-pressed='false']:after {
+      content: '';
+      height: 2px;
+      width: 21px;
+      transform: rotate(-49deg);
+      background: #f8ce8d;
+      position: absolute;
+      box-shadow: 0 1px 1px #41241c;
+    }
+    @media (pointer: coarse), (max-width: 740px) {
+      #keys,
+      #act kbd {
+        display: none;
+      }
+      #help {
+        display: block;
+      }
+      button,
+      .label {
+        font-size: 14px;
+        letter-spacing: 1px;
+        padding: 8px 10px;
+      }
+      .label svg {
+        width: 17px;
+        height: 20px;
+      }
+      #time > span {
+        padding: 1px 5px;
+      }
+      #msg {
+        font-size: 13px;
+      }
+    }
+  </style>
+  <div id="start">桃溪牧语</div>
+  <header>
+    <span class="label"
+      ><svg viewBox="-15 -15 30 30" aria-hidden="true">
+        <g fill="#ffb9a1">
+          <ellipse cy="-7" rx="5" ry="7" />
+          <ellipse cy="-7" rx="5" ry="7" transform="rotate(72)" />
+          <ellipse cy="-7" rx="5" ry="7" transform="rotate(144)" />
+          <ellipse cy="-7" rx="5" ry="7" transform="rotate(216)" />
+          <ellipse cy="-7" rx="5" ry="7" transform="rotate(288)" />
+        </g>
+        <circle r="4" fill="#ffdc68" stroke="#b97432" /></svg
+      >桃溪牧语</span
+    >
+    <button id="time" title="切换时段 T">
+      <span><i id="sun">☀</i><b id="clock">春 1 日　08:00</b></span
+      ><small id="money">0 G</small>
+    </button>
+  </header>
+  <div id="msg" class="label" role="status"></div>
+  <footer>
+    <div class="controls">
+      <button id="music" aria-label="开启音乐" title="音乐 M" aria-pressed="false">♫</button
+      ><span id="keys"><kbd>WASD</kbd>移动　<kbd>T</kbd>时段　<kbd>H</kbd>隐藏</span
+      ><button id="help">操作</button>
+    </div>
+    <button id="act"><kbd>E</kbd><span id="verb">照料菜地</span></button>
+  </footer>
+  <audio id="score" loop preload="none" src="spring.mp3"></audio>
+  <script>
+    (() => {
+      const music = document.querySelector('#music'),
+        track = document.querySelector('#score');
+      let enabled = true,
+        started = false;
+      try {
+        enabled = localStorage.getItem('peachbrook-music') !== 'off';
+      } catch {}
+      track.volume = 0.64;
+      function reflect() {
+        const playing = enabled && !track.paused;
+        music.setAttribute('aria-pressed', String(playing));
+        music.setAttribute('aria-label', playing ? '关闭音乐' : '开启音乐');
+        music.title = music.getAttribute('aria-label') + ' (M)';
+      }
+      function play() {
+        if (!enabled || document.hidden) return;
+        track
+          .play()
+          .then(() => {
+            started = true;
+            reflect();
+          })
+          .catch(reflect);
+      }
+      function start(e) {
+        if (e.target === music || e.code === 'KeyM' || e.altKey || e.metaKey || e.ctrlKey) return;
+        if (enabled && track.paused) play();
+      }
+      window.addEventListener('keydown', start);
+      window.addEventListener('pointerdown', start);
+      window.addEventListener('click', start);
+      music.onclick = () => {
+        enabled = track.paused;
+        if (enabled) play();
+        else track.pause();
+        try {
+          localStorage.setItem('peachbrook-music', enabled ? 'on' : 'off');
+        } catch {}
+        reflect();
+      };
+      track.onplaying = track.onpause = reflect;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) track.pause();
+        else if (started && enabled) play();
+      });
+      reflect();
+    })();
+  </script>
+  <script src="three.min.js"></script>
+  <script src="art.js?v=2"></script>
+  <script src="farmer.js"></script>
+  <script src="farm.js?v=2"></script>
 </html>
