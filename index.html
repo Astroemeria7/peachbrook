@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>桃溪小筑 · 春日牧场</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}body{margin:0;background:#211b20;color:#fff0ca;font:15px Georgia,"Songti SC",serif;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:max(env(safe-area-inset-left),3%);right:max(env(safe-area-inset-right),3%);display:flex;justify-content:space-between;align-items:center;pointer-events:none}header{top:4%}footer{bottom:max(4%,env(safe-area-inset-bottom));align-items:end}button,.label{color:inherit;pointer-events:auto;font:inherit;padding:8px 15px;background:linear-gradient(#482e22ed,#261919e8);border:1px solid #efce87;box-shadow:0 3px 9px #170c0980,inset 0 0 0 3px #372018,inset 0 0 0 4px #b7885a;border-radius:6px;letter-spacing:1.5px;text-shadow:0 1px 2px #30180a}button{cursor:pointer}button:hover{color:#ffdb8a;filter:brightness(1.18)}.label{font-weight:bold;letter-spacing:4px;font-size:18px}.label i{color:#ffd889;margin-right:7px;font:21px Georgia}#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:15%;max-width:90%;text-align:center;pointer-events:none;transition:opacity .3s;opacity:0}#keys{font:14px system-ui;letter-spacing:1px;text-shadow:0 1px 4px #0d0a08,0 1px 3px #000}#sun{color:#ffdb8a}#help{display:none}#start{position:absolute;inset:45% 0;text-align:center}body.hide header,body.hide footer{display:none}
+@media(pointer:coarse),(max-width:740px){#keys{display:none}#help{display:block}button,.label{font-size:13px;letter-spacing:1px;padding:9px 12px}.label i{font-size:14px}}
+</style>
+<div id="start">春日将至 …</div>
+<script src="three.min.js"></script>
+<header><span class="label"><i>✿</i>桃溪小筑</span><button id="time" title="切换时段 T"><span id="sun">☀</span>　<span id="clock">春 1 日 · 08:00</span></button></header>
+<div id="msg" class="label" role="status"></div>
+<footer><span id="keys">WASD 移动　·　T 换光　·　H 隐藏界面</span><button id="help">操作</button><button id="act">E　照料菜地</button></footer>
+<script src="art.js"></script>
+<script src="farm.js"></script>
+</html>
