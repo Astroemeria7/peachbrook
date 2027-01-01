@@ -9,6 +9,13 @@ async function begin() {
     canvas = renderer.domElement;
   document.body.prepend(canvas);
   renderer.shadowMap.enabled = true;
+  // Keep full-resolution shadows. Reuse the map between character updates.
+  renderer.shadowMap.autoUpdate = false;
+  let shadowAt = -Infinity,
+    mirrorAt = -Infinity;
+  function invalidateLighting() {
+    shadowAt = mirrorAt = -Infinity;
+  }
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const dayLight = new T.DirectionalLight(0xffe4bb, 2.15),
     sky = new T.HemisphereLight(0xfff3eb, 0x9992ad, 1.48);
@@ -556,12 +563,85 @@ void main(){
 }`,
   });
   post.add(new T.Mesh(plane, fx));
+  let active,
+    crossing = false;
+  // Measure animation frames, not simulation steps. Track each location separately.
+  // A steady ~33 ms cadence even at light load can be a browser cap. Don't trade
+  // detail for a frame rate the browser hasn't demonstrated it can deliver.
+  const sizes = [1, 0.87, 0.75, 0.64];
+  const budgets = new Map();
+  let budget,
+    fpsStart = 0,
+    frames = 0,
+    sampleStart = 0,
+    sampleCount = 0,
+    missed = 0,
+    short = 0;
+  function resetSample(ms) {
+    sampleStart = ms;
+    sampleCount = missed = short = 0;
+  }
+  function selectBudget(id) {
+    if (!budgets.has(id)) budgets.set(id, { level: 0, slow: 0, fast: 0, recover: 6, has60: false });
+    budget = budgets.get(id);
+    budget.fast = budget.slow = 0;
+    resetSample(0);
+  }
+  selectBudget('farm');
+  function monitor(ms) {
+    const gap = ms - last;
+    if (!last || gap > 300 || document.hidden || crossing) {
+      resetSample(0);
+      frames = 0;
+      fpsStart = ms;
+      return;
+    }
+    frames++;
+    if (ms - fpsStart >= 1000) {
+      const fps = Math.round((frames * 1000) / (ms - fpsStart));
+      $('fps').textContent = fps + ' FPS';
+      fpsStart = ms;
+      frames = 0;
+    }
+    if (!sampleStart) {
+      resetSample(ms);
+      return;
+    }
+    sampleCount++;
+    if (gap > 22) missed++;
+    if (gap < 21) short++;
+    const duration = ms - sampleStart;
+    if (duration < 1200) return;
+    const rate = (sampleCount * 1000) / duration;
+    if (short >= 6) budget.has60 = true;
+    const capped = short === 0 && rate >= 28 && rate <= 31.5;
+    const healthy = rate >= 58 && missed <= 2;
+    budget.fast = healthy ? budget.fast + 1 : 0;
+    budget.slow = !capped && (rate < 55 || missed > sampleCount * 0.11) ? budget.slow + 1 : 0;
+    if (capped && !budget.has60 && budget.level > 0) {
+      budget.level = 0;
+      resize();
+    } else if (budget.slow >= 2 && budget.level < sizes.length - 1) {
+      budget.level++;
+      budget.slow = 0;
+      resize();
+    } else if (budget.fast >= budget.recover && budget.level > 0) {
+      budget.level--;
+      budget.fast = 0;
+      budget.recover = Math.min(45, budget.recover * 2);
+      resize();
+    }
+    resetSample(ms);
+  }
   function resize() {
+    invalidateLighting();
     let asp = innerWidth / innerHeight,
-      scale = Math.min(devicePixelRatio, 1920 / innerWidth, 1290 / innerHeight, 1.6);
-    renderer.setSize((innerWidth * scale) | 0, (innerHeight * scale) | 0, false);
+      scale = sizes[budget.level] * Math.min(devicePixelRatio, 1920 / innerWidth, 1290 / innerHeight, 1.6);
+    const width = Math.max(1, Math.floor(innerWidth * scale)),
+      height = Math.max(1, Math.floor(innerHeight * scale));
+    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
     camera.aspect = asp;
-    camera.fov = Math.min(35, Math.max(23.6, 40 / asp));
+    camera.fov = active?.fov?.(asp) ?? Math.min(35, Math.max(23.6, 40 / asp));
     camera.updateProjectionMatrix();
     reflection.setSize(Math.ceil(canvas.width / 3), Math.ceil(canvas.height / 3));
     waterMat.uniforms.resolution.value.set(canvas.width, canvas.height);
@@ -582,6 +662,7 @@ void main(){
     return l;
   });
   function refreshTime() {
+    invalidateLighting();
     pools.forEach((l) => (l.intensity = [0, 1.25, 4.6][mode]));
     const row = [
       [0xffe3bb, 2.66, 0xe3edff, 1.07, 1, '☀', '08:00'],
@@ -597,6 +678,7 @@ void main(){
     waterMat.uniforms.dim.value = row[4];
     fx.uniforms.mood.value = mode;
     hero.userData.sun(mode);
+    active?.lighting?.(mode);
     lights.forEach((l) => (l.material.opacity = [0.16, 0.4, 0.64][mode]));
     $('clock').textContent = '春 ' + day + ' 日　' + row[6];
     $('money').textContent = coins + ' G';
@@ -611,7 +693,7 @@ void main(){
     timer = setTimeout(() => ($('msg').style.opacity = '0'), 1980);
   }
   function next() {
-    if (hero.userData.busy()) return;
+    if (crossing || hero.userData.busy()) return;
     mode = (mode + 1) % 3;
     if (!mode) {
       day++;
@@ -648,12 +730,18 @@ void main(){
   ring.rotation.x = -Math.PI / 2;
   scene.add(ring);
   function act() {
-    if (!near) {
-      say('走到菜地旁照料萝卜 · 点击时间可过夜');
+    if (crossing || hero.userData.busy()) return;
+    const door = atDoor();
+    if (door) return travel(door);
+    if (active === farm) tend(near);
+    else if (near) use(near);
+    else say(active.help);
+  }
+  function tend(q) {
+    if (!q) {
+      say('左上方台阶通往农舍 · 靠近菜地可耕作');
       return;
     }
-    const q = near;
-    if (hero.userData.busy()) return;
     const stage = q.state;
     if (stage !== 2) hero.userData.perform(stage, q.m.position, () => updatePlants());
     if (q.state === 3) {
@@ -670,7 +758,7 @@ void main(){
   }
   $('act').onclick = act;
   $('time').onclick = next;
-  $('help').onclick = () => say('按住并拖动来走路，靠近菜地操作。点右上角切换时段。');
+  $('help').onclick = () => say(active.help);
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (!e.repeat && e.code === 'KeyM') {
@@ -678,8 +766,10 @@ void main(){
       return;
     }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (crossing || e.repeat) return;
+    if (/^(Arrow|Key[WASD])/.test(e.code)) mouse = null;
     keys.add(e.code);
-    if (e.repeat) return;
+    if (e.code === 'KeyF') $('fps').hidden = !$('fps').hidden;
     if (e.code === 'KeyT') next();
     if (e.code === 'KeyE' || e.code === 'Space') act();
     if (e.code === 'KeyH') document.body.classList.toggle('hide');
@@ -687,19 +777,125 @@ void main(){
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => {
     keys.clear();
-    joy = null;
+    tapped = joy = mouse = null;
   });
+  // A press locks onto one visible object. Only touch dragging or the keyboard can move the farmer.
+  const ray = new T.Raycaster(),
+    pointer = new T.Vector2(),
+    point = new T.Vector3(),
+    bounds = new T.Box3();
+  const hoverTag = $('hover');
+  let mouse = null,
+    tapped = null;
+  const verbs = ['松土播种', '浇水', '看长势', '收获'];
+  const reach = 1.74; // one plot, including the four diagonals
+  function pickTarget(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(((x - rect.left) * 2) / rect.width - 1, 1 - ((y - rect.top) * 2) / rect.height);
+    ray.setFromCamera(pointer, camera);
+    let closest = Infinity,
+      hit = null;
+    function test(obj, x, z, w, d, h) {
+      bounds.min.set(x - w / 2, 0, z - d / 2);
+      bounds.max.set(x + w / 2, h, z + d / 2);
+      if (!ray.ray.intersectBox(bounds, point)) return;
+      const distance = point.distanceToSquared(camera.position);
+      if (distance < closest) {
+        closest = distance;
+        hit = obj;
+      }
+    }
+    for (const door of active.doors) test(door, ...door.box);
+    for (const obj of active.objects) test(obj, ...obj.box);
+    if (active === farm) {
+      for (const hen of hens) {
+        const v = hen.position;
+        test(hen, v.x, v.z, hen.scale.y, 0.31, hen.scale.y);
+      }
+      // Check visible foliage before projecting to soil so the top of a turnip is clickable too.
+      if (!hit)
+        for (const q of plots) {
+          if (q.m.visible && ray.intersectObject(q.m, false).length) return q;
+        }
+      if (!hit && ray.ray.direction.y < 0) {
+        ray.ray.at(-ray.ray.origin.y / ray.ray.direction.y, point);
+        return plots.find(
+          (q) => Math.abs(point.x - q.m.position.x) < 0.6025 && Math.abs(point.z - q.m.position.z) < 0.59,
+        );
+      }
+    }
+    return hit;
+  }
+  function within(obj) {
+    if (obj.to) return atDoor() === obj;
+    if (obj.box) {
+      const [x, z, w, d] = obj.box;
+      return (
+        Math.hypot(Math.max(0, Math.abs(p.x - x) - w / 2), Math.max(0, Math.abs(p.z - z) - d / 2)) <= 1.04
+      );
+    }
+    const v = obj.m?.position ?? obj.position;
+    return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
+  }
+  function titleFor(obj) {
+    return obj.label ?? (obj.m ? verbs[obj.state] : '摸摸小鸡');
+  }
+  function use(obj) {
+    if (!obj || crossing || hero.userData.busy()) return;
+    if (!within(obj)) return say('再靠近一点');
+    if (obj.to) return travel(obj);
+    if (obj.m) return tend(obj);
+    if (obj.use) return obj.use();
+    obj.userData.petted = elapsed;
+    say('小鸡开心地跳了起来！');
+  }
+  function hover() {
+    const obj = mouse && !crossing && !hero.userData.busy() ? pickTarget(mouse.x, mouse.y) : null;
+    const ok = obj && within(obj);
+    canvas.style.cursor = obj ? (ok ? 'pointer' : 'not-allowed') : '';
+    if (hoverTag.hidden === !!obj) hoverTag.hidden = !obj;
+    if (obj) {
+      const text = ok ? titleFor(obj) : '再靠近一点';
+      if (hoverTag.textContent !== text) hoverTag.textContent = text;
+      hoverTag.style.left = Math.min(innerWidth - 122, mouse.x + 15) + 'px';
+      hoverTag.style.top = (mouse.y > 55 ? mouse.y - 42 : mouse.y + 22) + 'px';
+    }
+    const plot = active === farm ? (obj?.m ? obj : obj ? null : near) : null;
+    ring.visible = !!plot && !hero.userData.busy();
+    if (plot) {
+      ring.material.color.setHex(obj && !ok ? 0xff7568 : 0xffffef);
+      ring.position.set(plot.m.position.x, 0.041, plot.m.position.z);
+    }
+  }
   canvas.onpointerdown = (e) => {
+    if (crossing || !e.isPrimary || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
-    joy = { x: e.clientX, z: e.clientY, u: 0, v: 0 };
+    const x = e.clientX,
+      y = e.clientY;
+    tapped = { x, y, obj: pickTarget(x, y) };
+    if (e.pointerType === 'touch') joy = { x, z: y, u: 0, v: 0 };
   };
   canvas.onpointermove = (e) => {
+    if (!e.isPrimary) return;
+    const x = e.clientX,
+      y = e.clientY;
+    mouse = e.pointerType === 'mouse' ? { x, y } : null;
+    if (tapped && Math.hypot(x - tapped.x, y - tapped.y) > 8) tapped = null;
     if (joy) {
-      joy.u = e.clientX - joy.x;
-      joy.v = e.clientY - joy.z;
+      joy.u = x - joy.x;
+      joy.v = y - joy.z;
     }
   };
-  canvas.onlostpointercapture = canvas.onpointerup = canvas.onpointercancel = () => (joy = null);
+  canvas.onpointerleave = () => (mouse = null);
+  canvas.onpointerup = (e) => {
+    if (!e.isPrimary) return;
+    const press = tapped;
+    tapped = joy = null;
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 8) use(press.obj);
+  };
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    if (e.isPrimary) tapped = joy = null;
+  };
   function walk(x, z) {
     if (z < -2.33 && x < 0.15) return false;
     if (x < -8.7 || x > 10.1 || z < -6.2 || z > 6.18) return false;
@@ -717,65 +913,43 @@ void main(){
     scene.add(fire);
     return fire;
   });
-  let reflectionTick = 0;
+
   function reflect(cx, cz) {
     mirror.copy(camera);
     mirror.position.y = 0.028 - camera.position.y;
     mirror.lookAt(cx, 0.028 - 1.19, cz);
-    const visible = renderer.shadowMap.autoUpdate;
+
     water.visible = meadow.visible = false;
-    renderer.shadowMap.autoUpdate = false;
+
     renderer.setRenderTarget(reflection);
     renderer.render(scene, mirror);
-    renderer.shadowMap.autoUpdate = visible;
+
     water.visible = meadow.visible = true;
   }
-  function step(ms) {
-    let dt = Math.min(0.08, (ms - last) / 1000);
-    last = ms;
-    let t = (elapsed += dt);
-    let key = (a, b) => +(keys.has('Key' + a) || keys.has('Arrow' + b));
-    let x = key('D', 'Right') - key('A', 'Left'),
-      z = key('S', 'Down') - key('W', 'Up');
-    if (joy && Math.hypot(joy.u, joy.v) > 6) {
-      x = joy.u;
-      z = joy.v;
-    }
-    let len = hero.userData.busy() ? 0 : Math.hypot(x, z),
-      running = !!len;
-    if (len) {
-      dir = Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2;
-      let speed = ((keys.has('ShiftLeft') ? 5.4 : 3.55) * dt) / len;
-      if (walk(p.x + x * speed, p.z)) p.x += x * speed;
-      if (walk(p.x, p.z + z * speed)) p.z += z * speed;
-    }
-    let deck = p.x > 3.9 && p.x < 8.87 && Math.abs(p.z) < 0.7 ? 0.18 : 0;
-    p.y = deck;
-    hero.userData.pose(t, dt, dir, running);
+  function farmFrame(t, running) {
     hens.forEach((h, i) => {
       let x = 2.3 + 0.81 * sin(t * 0.52 + i * 2.03),
         z = 1.55 + i * 0.87 + 0.45 * cos(t * 0.63 + i * 4);
       const height = i === 1 ? 0.37 : 0.68;
       h.position.set(x, height * 0.465 + 0.028 * Math.abs(sin(t * 6 + i)), z);
+      const since = t - h.userData.petted;
+      if (since < 0.77) h.position.y += 0.28 * Math.abs(sin((since * tau) / 0.77));
       h.scale.x = (cos(t * 0.52 + i * 2.03) > 0 ? 1 : -1) * height;
       h.userData.sh.position.set(x, 0.018, z);
     });
     near = null;
-    let best = 1.26;
+    let best = Infinity;
     for (let q of plots) {
       let v = q.m.position,
         d = Math.hypot(v.x - p.x, v.z - p.z);
-      if (d < best) {
+      const facing = [v.z - p.z, v.x - p.x, p.z - v.z, p.x - v.x][dir];
+      const score = d - 0.32 * facing + (q.state === 2 ? 0.24 : 0) + (d < 0.25 ? 0.6 : 0);
+      if (d <= reach && score < best) {
         near = q;
-        best = d;
+        best = score;
       }
     }
-    ring.visible = !!near && !hero.userData.busy();
-    if (near) ring.position.set(near.m.position.x, 0.041, near.m.position.z);
-    let action = near ? ['松土播种', '浇水', '看长势', '收获'][near.state] : '照料菜地';
-    if ($('verb').textContent !== action) $('verb').textContent = action;
-    followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
-    followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
+    let action = near ? verbs[near.state] : '照料菜地';
     let cx = followX * (camera.aspect < 1 ? 0.94 : Math.min(0.67, 1.06 / camera.aspect)),
       cz = followZ * 0.72;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
@@ -806,9 +980,189 @@ void main(){
       fire.scale.setScalar(0.098 + 0.14 * a);
       fire.material.opacity = a * (mode === 2 ? 1 : 0.48);
     });
-    if (reflectionTick++ % (running ? 2 : 7) === 0) reflect(cx, cz);
+    // The water shader still animates every frame, including between mirror updates.
+    const moving = running || Math.abs(followX - p.x) + Math.abs(followZ - p.z) > 0.04;
+    // Skip the mirror when the stream is wholly outside the camera.
+    const riverInFrame = cx + camera.aspect * 29 * Math.tan((camera.fov * Math.PI) / 360) + 0.95 > 3.65;
+    if (riverInFrame && t - mirrorAt >= (moving ? 0.048 + budget.level * 0.016 : 0.32)) {
+      reflect(cx, cz);
+      mirrorAt = t;
+    }
+    return action;
+  }
+
+  // Only the active scene receives movement, actions and a render pass.
+  const farm = {
+    world: scene,
+    walk,
+    frame: farmFrame,
+    objects: [],
+    help: '拖动走路 · 轻点身旁菜地、小鸡或农舍的门',
+    doors: [
+      {
+        x: -3.58,
+        z: -1.59,
+        width: 0.68,
+        edge: -1.91,
+        sign: -1,
+        box: [-3.58, -1.99, 1.61, 1.08, 2.07],
+        label: '进屋',
+        to: 'cottage',
+        arrival: [0, 2.86, 2],
+      },
+    ],
+    floor: (x, z) =>
+      x > 3.9 && x < 8.87 && Math.abs(z) < 0.7
+        ? 0.18
+        : Math.abs(x + 3.58) < 0.82 && z < -1.41
+          ? z < -1.86
+            ? 0.3
+            : z < -1.64
+              ? 0.22
+              : 0.14
+          : 0,
+  };
+  active = farm;
+  let retry = 0;
+  const destinations = {
+    farm: () => () => farm,
+    cottage: async () => {
+      let timeout;
+      let room;
+      try {
+        room = await Promise.race([
+          import('./cottage.js?v=3' + (retry ? '&retry=' + retry : '')),
+          new Promise(
+            (_, reject) => (timeout = setTimeout(() => reject(new Error('Scene request timed out')), 12000)),
+          ),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+      return () =>
+        room.createCottage({
+          T,
+          camera,
+          paint,
+          tex,
+          aura,
+          art,
+          say,
+          sleep: () => {
+            mode = 2;
+            next();
+          },
+          report: () =>
+            say(
+              '牧场笔记 · 已浇水 ' +
+                plots.filter((q) => q.state === 2).length +
+                ' 块，待收获 ' +
+                plots.filter((q) => q.state === 3).length +
+                ' 块',
+            ),
+          foliage: [shrub, lupine, daisy, moss],
+        });
+    },
+  };
+  function atDoor() {
+    return active.doors.find((d) => Math.abs(p.x - d.x) < d.width + 0.24 && Math.abs(p.z - d.z) < 0.85);
+  }
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function travel(door) {
+    if (crossing || hero.userData.busy()) return;
+    crossing = true;
+    keys.clear();
+    tapped = joy = mouse = null;
+    $('msg').style.opacity = '0';
+    const fade = $('fade');
+    let timeout;
+    try {
+      // Keep the previous scene visible and intact until the new module is available.
+      timeout = setTimeout(() => say('正在打开农舍…'), 450);
+      const build = await destinations[door.to]();
+      clearTimeout(timeout);
+      fade.classList.add('closed');
+      await delay(200);
+      // Build and upload new geometry behind the closed curtain.
+      const nextScene = build();
+      const previous = active;
+      selectBudget(door.to);
+      active = nextScene;
+      active.world.add(hero);
+      const [x, z, facing] = door.arrival;
+      p.set(x, active.floor(x, z), z);
+      followX = x;
+      followZ = z;
+      dir = facing;
+      hero.userData.pose(elapsed, 0.3, dir, true);
+      hero.userData.pose(elapsed, 0.22, dir, false);
+      near = null;
+      ring.visible = false;
+
+      resize();
+      refreshTime();
+      $('msg').style.opacity = '0';
+      previous.dispose?.();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    } catch (error) {
+      retry++;
+      console.error(error);
+      say('未能进入场景，请靠近门口重试');
+    } finally {
+      clearTimeout(timeout);
+      fade.classList.remove('closed');
+      await delay(180);
+      crossing = false;
+    }
+  }
+  function step(ms) {
+    monitor(ms);
+    let dt = Math.min(0.08, (ms - last) / 1000);
+    last = ms;
+    let t = (elapsed += dt);
+    let key = (a, b) => +(keys.has('Key' + a) || keys.has('Arrow' + b));
+    let x = key('D', 'Right') - key('A', 'Left'),
+      z = key('S', 'Down') - key('W', 'Up');
+    if (joy && Math.hypot(joy.u, joy.v) > 8) {
+      x = joy.u;
+      z = joy.v;
+    }
+    let len = crossing || hero.userData.busy() ? 0 : Math.hypot(x, z),
+      running = !!len;
+    if (len) {
+      dir = Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2;
+      let speed = ((keys.has('ShiftLeft') ? 5.4 : 3.55) * dt) / len;
+      if (active.walk(p.x + x * speed, p.z)) p.x += x * speed;
+      if (active.walk(p.x, p.z + z * speed)) p.z += z * speed;
+    }
+    p.y = active.floor(p.x, p.z);
+    hero.userData.pose(t, dt, dir, running);
+    followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
+    followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
+    const action = active.frame(t, running, followX, followZ);
+    const door = atDoor();
+    if (active !== farm) near = active.objects.find(within);
+    camera.updateMatrixWorld();
+    hover();
+    const label = door?.label ?? near?.label ?? action;
+    if ($('verb').textContent !== label) $('verb').textContent = label;
+    if (
+      door &&
+      running &&
+      z * door.sign > 0 &&
+      Math.abs(z) >= Math.abs(x) &&
+      Math.abs(p.x - door.x) < door.width &&
+      (p.z - door.edge) * door.sign >= 0
+    )
+      travel(door);
+    // Stagger the two expensive offscreen passes during movement.
+    const refresh = running || hero.userData.busy() ? 0.031 + budget.level * 0.008 : 0.15;
+    if (t - shadowAt >= refresh && (t !== mirrorAt || t - shadowAt > refresh + 0.018)) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowAt = t;
+    }
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
+    renderer.render(active.world, camera);
     renderer.setRenderTarget(null);
     renderer.render(post, ortho);
     requestAnimationFrame(step);

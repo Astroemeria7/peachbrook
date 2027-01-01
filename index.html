@@ -141,6 +141,42 @@
     #help {
       display: none;
     }
+    #fps {
+      position: fixed;
+      top: 4%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 8px;
+      pointer-events: none;
+      border-radius: 5px;
+      background: #211821bf;
+      font: 13px monospace;
+    }
+    #hover {
+      position: fixed;
+      z-index: 2;
+      background: #311a16ed;
+      border: 1px solid #f5c77b;
+      border-radius: 6px;
+      padding: 5px 10px;
+      pointer-events: none;
+      font-size: 14px;
+    }
+    body.hide #hover {
+      display: none;
+    }
+    #fade {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background: #211522;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    #fade.closed {
+      opacity: 1;
+    }
     #start {
       position: absolute;
       inset: 0;
@@ -188,6 +224,13 @@
       position: absolute;
       box-shadow: 0 1px 1px #41241c;
     }
+    @media (max-width: 470px) {
+      #fps {
+        left: 3%;
+        top: calc(max(4%, env(safe-area-inset-top)) + 48px);
+        transform: none;
+      }
+    }
     @media (pointer: coarse), (max-width: 740px) {
       #keys,
       #act kbd {
@@ -214,6 +257,9 @@
       }
     }
   </style>
+  <output id="fps" hidden>… FPS</output>
+  <div id="hover" hidden></div>
+  <div id="fade" aria-hidden="true"></div>
   <div id="start">桃溪牧语</div>
   <header>
     <span class="label"
@@ -237,7 +283,7 @@
   <footer>
     <div class="controls">
       <button id="music" aria-label="开启音乐" title="音乐 M" aria-pressed="false">♫</button
-      ><span id="keys"><kbd>WASD</kbd>移动　<kbd>T</kbd>时段　<kbd>H</kbd>隐藏</span
+      ><span id="keys"><kbd>WASD</kbd>移动　左键操作附近物品　<kbd>T</kbd>时段　<kbd>H</kbd>隐藏</span
       ><button id="help">操作</button>
     </div>
     <button id="act"><kbd>E</kbd><span id="verb">照料菜地</span></button>
@@ -296,5 +342,5 @@
   <script src="three.min.js"></script>
   <script src="art.js?v=2"></script>
   <script src="farmer.js"></script>
-  <script src="farm.js?v=2"></script>
+  <script src="farm.js?v=3"></script>
 </html>
