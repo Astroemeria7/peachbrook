@@ -264,14 +264,14 @@ async function begin() {
     grove(r(13, 14.5), r(-8, 10), r(4.5, 6));
   }
   for (const row of [
-    [-8.32, -3.1, 5.45, true],
+    [-9.85, -4.36, 5.45, true],
     [-10, 2.8, 5],
     [3.48, -4.0, 4.47, true],
     [8.9, -5, 6],
     [11.8, 4.4, 4.4, true],
-    [-7.7, 7.3, 5.1, true],
+    [-10.6, 9.7, 4.7, true],
     [4.6, 10.1, 3.8],
-    [-3, 11, 4.1],
+    [-3, 13, 4.1],
   ])
     grove(...row);
   function fence(x, z, count) {
@@ -287,7 +287,7 @@ async function begin() {
   fence(1.9, -6.84, 2);
   fence(9, -6.84, 3);
   fence(-10, 1.7, 3);
-  fence(-4.9, 6.8, 5);
+  fence(-8.6, 9.27, 8);
   fence(8.6, -2.5, 4);
   const rock = new T.DodecahedronGeometry(1, 0);
   for (let i = 0; i < 820; i++) {
@@ -309,9 +309,49 @@ async function begin() {
       rand(),
     );
   }
+  // West of the cottage: a recessed adit, braces and a short run of cart track.
+  const mineX = -7.87;
+  box(0x211d2b, mineX, 1.04, -2.39, 1.81, 2.21, 0.31);
+  for (let i = 0; i < 14; i++) {
+    const a = (i * Math.PI) / 13;
+    const x = mineX + 1.37 * Math.cos(a),
+      y = 0.19 + 2.02 * Math.sin(a);
+    place(rock, [0x736751, 0x86775b, 0x5c6141][i % 3], x, y, -2.89, 0.78, 0.71, 0.88, 0.05 * i, 0.81 * i);
+    if (i > 2 && i < 12) card(moss, x, -2.57, 0.79, 0.44, y + 0.43);
+  }
+  for (const side of [-1, 1]) {
+    box(boards, mineX + 0.83 * side, 0.96, -2.08, 0.22, 1.98, 0.255);
+    box(dark, mineX + 0.83 * side, 0.17, -2.056, 0.29, 0.34, 0.31);
+    box(oak, mineX + 0.61 * side, 1.58, -2.03, 0.155, 0.79, 0.19, 0, 0, -side * 0.76);
+    box(dark, mineX + side * 0.374, 0.07, -1.52, 0.066, 0.068, 1.39);
+    solids.push([mineX + 0.89 * side, -2.14, 0.111, 0.15]);
+  }
+  box(boards, mineX, 1.98, -2.056, 2.165, 0.26, 0.33);
+  for (let i = 0; i < 5; i++) box(i % 2 ? oak : dark, mineX, 0.029, -2.05 + i * 0.28, 1.03, 0.049, 0.12);
+  const pickSign = cardMat(
+    paint(42, 28, (c, B, O, P) => {
+      B(0, 0, 42, 28, '#38212c');
+      B(2, 2, 38, 24, '#965430');
+      B(4, 4, 34, 20, '#613122');
+      P([11, 21, 24, 9, 27, 11, 15, 24], '#ffb94e');
+      P([12, 6, 20, 5, 28, 8, 33, 16, 33, 21, 26, 13, 20, 10], '#fff3b7');
+      B(5, 12, 3, 3, '#f5c073');
+      B(34, 12, 3, 3, '#f5c073');
+    }),
+  );
+  card(pickSign, mineX, -1.79, 0.836, 0.56, 1.76);
+  lantern(mineX - 0.99, -1.58, 0.83);
+  const jettyZ = 3.55,
+    jettyX = bank(jettyZ) - 2.13;
   function flowerBank(x, z, size, m) {
     const a = size * r(0.86, 1.22);
-    card(m, x, z, a * (rand() > 0.5 ? 1 : -1), a * r(0.44, 0.62), -0.004, r(-0.26, 0.26));
+    const w = a * (rand() > 0.5 ? 1 : -1),
+      h = a * r(0.44, 0.62),
+      angle = r(-0.26, 0.26);
+    if ((z > 1 && Math.abs(x - 2.38) < 1.04) || (z < -2.9 && Math.abs(x - 1) < 1.23)) return;
+    if (Math.abs(x - mineX) < 1.05 && z < -0.27 && z > -2.65) return;
+    if (Math.abs(z - jettyZ) < 0.98 && x > jettyX - 1.22 && x < jettyX + 1.36) return;
+    card(m, x, z, w, h, -0.004, angle);
   }
   for (let i = 0; i < 1800; i++) {
     let x = r(-13, 13),
@@ -327,7 +367,7 @@ async function begin() {
     )
       continue;
     if (x > -6.74 && x < -0.47 && z < -2.51 && z > -6.7) continue;
-    let hedge = d < 2.48 || z < -1.35 || x < -5.82 || z > 6.8 || x > 8.2;
+    let hedge = d < 2.48 || z < -1.35 || x < -5.82 || z > 9.1 || x > 8.2;
     if (!hedge && rand() < 0.94) continue;
     let m = pick([shrub, shrub, lupine, daisy, daisy, lupine]);
     flowerBank(x, z, hedge ? (m === shrub ? r(1.1, 2.1) : r(0.79, 1.32)) : r(0.28, 0.6), m);
@@ -364,8 +404,54 @@ async function begin() {
     for (let h of [0.43, 0.76]) box(oak, 6.37, h, sign * 0.84, 4.52, 0.09, 0.09);
     for (let x = 4.86; x < 8.5; x += 0.75) box(oak, x, 0.48, sign * 0.84, 0.076, 0.72, 0.076);
   }
-  lantern(1.95, -1.78, 1.94);
+  // A low timber fishing ledge, set into the near bank south of the bridge.
+  for (let j = -3; j <= 3; j++) {
+    const x = jettyX + j * 0.236;
+    box(boards, x, 0.111, jettyZ, 0.226, 0.184, 1.42);
+    for (const sign of [-1, 1]) box(dark, x, 0.207, jettyZ + sign * 0.565, 0.035, 0.013, 0.039);
+  }
+  for (const z of [jettyZ - 0.65, jettyZ + 0.65]) {
+    box(oak, jettyX + 0.68, 0.16, z, 0.148, 0.6, 0.148);
+    box(0xd4995b, jettyX + 0.68, 0.47, z, 0.165, 0.05, 0.165);
+  }
+  box(oak, jettyX + 0.32, 0.59, jettyZ - 0.65, 0.065, 0.9, 0.075);
+  const fishSign = cardMat(
+    paint(46, 30, (c, B, O, P) => {
+      B(0, 0, 46, 30, '#50291e');
+      B(2, 2, 42, 26, '#ac662e');
+      B(3, 3, 40, 23, '#633926');
+      O(19, 15, 12, 7, '#ffe698');
+      P([28, 15, 39, 7, 39, 23], '#ffe698');
+      B(12, 12, 4, 4, '#613125');
+      B(4, 4, 2, 2, '#ffcc6c');
+      B(40, 4, 2, 2, '#ffcc6c');
+    }),
+  );
+  card(fishSign, jettyX + 0.32, jettyZ - 0.65, 0.71, 0.46, 0.73);
+  lantern(3.28, -1.78, 1.68);
   lantern(-6.41, 1.6, 1.46);
+  // Two waymarked lanes continue past the house and the vegetable beds.
+  function trailSign(x, z, label, north = null) {
+    box(boards, x, 0.67, z, 0.125, 1.34, 0.125);
+    box(oak, x, 1.18, z, 1.63, 0.57, 0.12);
+    const mark = cardMat(
+      paint(234, 79, (c, B, O, P) => {
+        B(0, 0, 234, 79, '#562c1b');
+        B(3, 3, 228, 73, '#edb75c');
+        B(6, 6, 222, 67, north ? '#35594a' : '#245567');
+        c.fillStyle = '#fff1be';
+        c.font = 'bold 46px "Songti SC",serif';
+        c.textAlign = 'center';
+        c.fillText((north === null ? '' : north ? '↑ ' : '↓ ') + label, 117, 55);
+      }),
+    );
+    place(plane, mark, x, 1.18, z + 0.098, 1.58, 0.534, 1, -0.16);
+    for (const dx of [-0.56, 0.56]) card(daisy, x + dx, z + 0.04, 0.74, 0.46);
+    solids.push([x, z, 0.12, 0.11]);
+  }
+  trailSign(-3.62, 1.34, '农场经营');
+  trailSign(2.15, -3.12, '畜牧场', true);
+  trailSign(3.49, 5.13, '鱼塘', false);
   // Reflect meshes in the water plane. Only the rippling UVs change when the camera rests.
   const mirror = new T.PerspectiveCamera(),
     reflection = new T.WebGLRenderTarget(512, 288);
@@ -432,8 +518,6 @@ async function begin() {
     shade.castShadow = true;
     scene.add(shade);
   }
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < 5; i++) ambient(-4.29 + i * 1.205, 2.33 + j * 1.18, 1.05, 0.91, 0.58);
   meadow.material.map.needsUpdate = true;
 
   // Small brick courses and alternating vines below the window boxes.
@@ -447,6 +531,14 @@ async function begin() {
     sprout = props[3];
   let day = 1,
     coins = 0,
+    look = 'silver',
+    deliveries = {},
+    estate = PeachEstate.restore(null, day),
+    flock = PeachFlock.restore(null, day),
+    yard = PeachPasture.restore(null, day),
+    fish = PeachFishing.restore(null, day),
+    tools = { canDay: 0, wide: false },
+    ore = { mask: 0, total: 0, first: 0 },
     bag = PeachMarket.inventory(),
     minutes = 480;
   const wetMat = new T.MeshBasicMaterial({
@@ -457,35 +549,103 @@ async function begin() {
     depthWrite: false,
   });
 
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < 5; i++) {
-      let m = new T.Mesh(plane, plant);
-      m.rotation.x = -0.28;
-      m.castShadow = m.receiveShadow = true;
-      m.position.set(-4.29 + i * 1.205, 0.55, 2.33 + j * 1.18);
-      const wet = new T.Mesh(plane, wetMat);
-      wet.rotation.x = -Math.PI / 2;
-      wet.scale.set(1.39, 1.31, 1);
-      wet.position.set(m.position.x, 0.012, m.position.z);
-      scene.add(m, wet);
-      plots.push({ m, wet, state: (i + j) % 5 === 0 ? 0 : i < 2 ? 3 : j % 2 ? 2 : 1 });
+  // Keep the first 20 positions and their storage order from the original 5 × 4 field.
+  const rows = Array.from({ length: 6 }, () => []);
+  function addPlot(i, j) {
+    let m = new T.Mesh(plane, plant);
+    m.rotation.x = -0.28;
+    m.castShadow = m.receiveShadow = true;
+    m.position.set(-4.29 + i * 1.205, 0.55, 2.33 + j * 1.18);
+    const wet = new T.Mesh(plane, wetMat);
+    wet.rotation.x = -Math.PI / 2;
+    wet.scale.set(1.39, 1.31, 1);
+    wet.position.set(m.position.x, 0.012, m.position.z);
+    scene.add(m, wet);
+    const q = { m, wet, col: i + 3, row: j, index: plots.length, state: 0 };
+    plots.push(q);
+    rows[j][q.col] = q;
+  }
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) addPlot(i, j);
+  for (let j = 0; j < 6; j++) for (let i = -3; i < (j < 4 ? 0 : 5); i++) addPlot(i, j);
+  function revealLand() {
+    const { width, depth } = PeachEstate.fields[estate.field];
+    // The plot grows from the path to the west and south.
+    const x = Math.floor(1024 + 64 * (1.1325 - 1.205 * width)),
+      z = 1134;
+    if (grassCanvas.furrows) {
+      const w = 1109 - x,
+        h = Math.ceil(depth * 1.18 * 64) + 12;
+      // Break up the hard boundary where a newly tilled row meets the grass.
+      ground.save();
+      ground.beginPath();
+      ground.moveTo(x, z);
+      for (let i = 0; i < w; i += 5) ground.lineTo(x + i, z + 2.3 * sin(i * 0.34));
+      ground.lineTo(x + w, z);
+      ground.lineTo(x + w, z + h - 11);
+      for (let i = w; i > 0; i -= 5)
+        ground.lineTo(x + i, z + h - 11 + 3.2 * cos(i * 0.29) + 1.7 * sin(i * 0.49));
+      for (let i = h - 11; i > 0; i -= 5) ground.lineTo(x + 2.8 * sin(i * 0.33) + 1.9 * cos(i * 0.43), z + i);
+      ground.closePath();
+      ground.clip();
+      ground.drawImage(grassCanvas.furrows, x - 460, z - 1116, w, h, x, z, w, h);
+      ground.restore();
     }
+    for (const q of plots) {
+      q.open = q.col >= 8 - width && q.row < depth;
+      if (q.open) ambient(q.m.position.x, q.m.position.z, 1.05, 0.91, 0.58);
+      else q.state = 0;
+    }
+    meadow.material.map.needsUpdate = true;
+  }
   const saveKey = 'peachbrook-spring-1';
   try {
     let s = JSON.parse(localStorage.getItem(saveKey));
-    if (s && s.p.length === 20) {
-      day = s.day;
+    if (Array.isArray(s?.p) && s.p.length === 20) {
+      if (Number.isSafeInteger(s.day) && s.day > 0) day = s.day;
+      for (const shop of ['bakery', 'florist']) if (s.deliveries?.[shop] === day) deliveries[shop] = day;
       if (Number.isFinite(s.minutes) && s.minutes >= 0 && s.minutes < 1440) minutes = s.minutes;
       if (Number.isSafeInteger(s.coins) && s.coins >= 0) coins = s.coins;
+      look = s.look === 'straw' ? 'straw' : 'silver';
       bag = PeachMarket.inventory(s.bag);
-      plots.forEach((q, i) => (q.state = s.p[i]));
+      estate = PeachEstate.restore(s, day);
+      flock = PeachFlock.restore(s.flock, day);
+      yard = PeachPasture.restore(s.yard, day);
+      fish = PeachFishing.restore(s.fish, day);
+      if (Number.isInteger(s.ore?.mask) && s.ore.mask >= 0 && s.ore.mask < 16) ore.mask = s.ore.mask;
+      if (Number.isSafeInteger(s.ore?.total) && s.ore.total > 0) ore.total = s.ore.total;
+      if (Number.isSafeInteger(s.ore?.first) && s.ore.first > 0 && s.ore.first <= day)
+        ore.first = s.ore.first;
+      if (Number.isSafeInteger(s.tools?.canDay) && s.tools.canDay > 0 && s.tools.canDay <= day)
+        tools = { canDay: s.tools.canDay, wide: s.tools.wide !== false };
+      plots.forEach((q, i) => {
+        const v = i < 20 ? s.p[i] : s.extraPlots?.[i - 20];
+        if (Number.isInteger(v) && v >= 0 && v <= 3) q.state = v;
+      });
     }
   } catch {}
   function save() {
+    return persist({ coins, bag, deliveries, tools });
+  }
+  function persist(next) {
     try {
       localStorage.setItem(
         saveKey,
-        JSON.stringify({ day, coins, minutes, bag, p: plots.map((q) => q.state) }),
+        JSON.stringify({
+          day,
+          coins: next.coins,
+          minutes,
+          bag: next.bag,
+          deliveries: next.deliveries,
+          tools: next.tools,
+          look,
+          flock: next.flock ?? flock,
+          estate: next.estate ?? estate,
+          fish: next.fish ?? fish,
+          yard: next.yard ?? yard,
+          ore,
+          p: plots.slice(0, 20).map((q) => q.state),
+          extraPlots: plots.slice(20).map((q) => q.state),
+        }),
       );
       return true;
     } catch {
@@ -503,6 +663,7 @@ async function begin() {
       q.m.position.y = 0.016 + a * (s === 3 ? 0.302 : 0.395);
     }
   }
+  revealLand();
   updatePlants();
 
   function actor(x, z, m, h, w) {
@@ -511,7 +672,6 @@ async function begin() {
     o.scale.set(w, h, 1);
     o.rotation.x = -0.35;
     o.castShadow = true;
-    scene.add(o);
     const sh = new T.Mesh(
       plane,
       new T.MeshBasicMaterial({
@@ -524,12 +684,50 @@ async function begin() {
     );
     sh.rotation.x = -Math.PI / 2;
     sh.scale.set(w * 1.18, w * 0.8, 1);
-    scene.add(sh);
     o.userData.sh = sh;
     return o;
   }
   const hero = createFarmer(T, scene, aura);
-  const hens = [0, 1, 2].map((i) => actor(0, 0, props[i], i === 1 ? 0.37 : 0.68, i === 1 ? 0.37 : 0.68));
+  hero.userData.setLook(look);
+  // A small pixel heart floats up after care. The egg stays visible until collected.
+  const henBadge = (draw) =>
+    new T.SpriteMaterial({
+      map: tex(paint(24, 24, draw)),
+      depthWrite: false,
+      transparent: true,
+    });
+  const eggBadge = henBadge((c, B, O) => {
+    O(12, 13, 8, 10, '#753d20');
+    O(12, 13, 6.5, 8.5, '#f5be73');
+    O(11, 11, 5, 6.5, '#fff3cc');
+    B(8, 8, 3, 4, '#ffffff');
+    B(15, 14, 2, 2, '#d48a45');
+  });
+  const loveBadge = henBadge((c, B, O, P) => {
+    P([2, 6, 5, 3, 10, 3, 12, 6, 14, 3, 19, 3, 22, 6, 22, 12, 12, 22, 2, 12], '#fff4ce');
+    P([4, 7, 6, 5, 9, 5, 12, 9, 15, 5, 18, 5, 20, 7, 20, 11, 12, 19, 4, 11], '#ee5652');
+    B(6, 7, 3, 3, '#ffceb3');
+  });
+  const goldenHen = props[0].clone();
+  goldenHen.color.setHex(0xffd688);
+  const hens = flock.birds.map((_, i) => {
+    const h = actor(0, 0, props[i % 3], 0.68, 0.68);
+    const badge = new T.Sprite(eggBadge);
+    badge.scale.setScalar(0.36);
+    badge.visible = false;
+    Object.assign(h.userData, { badge, petted: -10 });
+    h.animal = true;
+    h.box = [0, 0, 0.68, 0.48, 0.68];
+    h.use = () => {
+      if (i >= estate.pens[0].size) return;
+      const bird = flock.birds[i];
+      hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.position);
+      h.userData.petted = elapsed;
+      const result = PeachFlock.visit(flock, i, day, bag);
+      say(result + (save() ? '' : ' · 未存档'));
+    };
+    return h;
+  });
   const petals = new T.InstancedMesh(
     plane,
     new T.MeshBasicMaterial({ color: 0xffc6c5, side: T.DoubleSide }),
@@ -666,7 +864,7 @@ void main(){
   const pools = [
     [-3.5, -1.34],
     [4.1, 0.2],
-    [1.96, -1.4],
+    [3.28, -1.4],
     [8.5, -0.2],
   ].map(([x, z]) => {
     const l = new T.PointLight(0xff963c, 0, 3.7, 1.6);
@@ -766,8 +964,14 @@ void main(){
     const prior = Math.floor(minutes);
     minutes += dt;
     if (minutes >= 1440) {
+      const laid = PeachFlock.dawn(flock, day, estate.pens[0].size);
+      PeachPasture.dawn(yard, day, estate);
       day += Math.floor(minutes / 1440);
       minutes %= 1440;
+      const born = PeachEstate.births({ estate, yard, flock, day });
+      fish = PeachFishing.restore(fish, day);
+      ore.mask = 0;
+      fishing.cancel();
       let grown = 0;
       for (const plot of plots)
         if (plot.state === 2) {
@@ -776,7 +980,12 @@ void main(){
         }
       updatePlants();
       save();
-      say(grown ? '新的一天 · ' + grown + ' 棵萝卜成熟了' : '新的一天 · 春 ' + day + ' 日');
+      const harvest = [
+        born.length && born.join('、') + '出生啦',
+        grown && '萝卜熟了 ×' + grown,
+        laid && '鸡蛋 ×' + laid,
+      ].filter(Boolean);
+      say('春 ' + day + ' 日' + (harvest.length ? ' · ' + harvest.join(' · ') : ''));
     }
     if (prior !== Math.floor(minutes)) {
       refreshTime();
@@ -786,7 +995,10 @@ void main(){
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
     clockStamp = undefined;
-    if (document.hidden) save();
+    if (document.hidden) {
+      fishing.cancel();
+      save();
+    }
   });
   const keys = new Set(),
     p = hero.position;
@@ -811,62 +1023,179 @@ void main(){
   );
   ring.rotation.x = -Math.PI / 2;
   scene.add(ring);
+  const previewRings = [-1, 1].map((side) => {
+    const edge = ring.clone();
+    edge.material = ring.material.clone();
+    edge.material.color.setHex(0x68ffff);
+    edge.visible = false;
+    scene.add(edge);
+    return { edge, side };
+  });
+  const fishing = PeachFishing.create({
+    T,
+    scene,
+    hero,
+    paint,
+    tex,
+    waterPoint: [bank(jettyZ) - 0.19, 0.044, jettyZ],
+    notice: say,
+    landFish(mode) {
+      const next = PeachFishing.land({ bag, coins, day, fish }, mode);
+      if (!next) return null;
+      if (mode === 'paid' && !persist({ ...next, tools, deliveries })) return { failed: true };
+      ({ bag, coins, fish } = next);
+      const info = mode === 'release' ? ' · 放生' : mode === 'paid' ? ' · −' + PeachFishing.fee + ' G' : '';
+      const badge = next.discovered ? '新发现 · ' : next.record ? '新纪录 · ' : '';
+      refreshTime();
+      say(
+        badge +
+          PeachMarket.nameOf(next.id) +
+          ' ' +
+          next.length +
+          ' cm' +
+          info +
+          (mode === 'paid' || save() ? '' : ' · 未存档'),
+      );
+      return next;
+    },
+  });
+  const fishingSpot = {
+    label: '钓鱼',
+    box: [jettyX + 0.1, jettyZ, 1.49, 1.4, 1.16],
+    use() {
+      if (fish.used < PeachFishing.allowance) fishing.begin('free');
+      else market.chooseBait();
+    },
+  };
+  // Persist a bit per vein alongside the item count. The cavern may be disposed at any time.
+  const mining = {
+    available(i) {
+      return (ore.mask & (1 << i)) === 0;
+    },
+    strike(i, position) {
+      if (active !== scenes.mine.cached || hero.userData.busy()) return;
+      if (!mining.available(i)) return say('午夜再来');
+      hero.userData.perform('mine', position, () => {
+        if (!mining.available(i)) return;
+        if (!Number.isSafeInteger(bag.copper + 1)) return say('背包已满');
+        ore.mask |= 1 << i;
+        ore.total++;
+        bag.copper++;
+        ore.first ||= day;
+        const message =
+          ore.total === 1 ? '初次开采 · 铜矿 +1' : ore.mask === 15 ? '铜矿 +1 · 今日已采完' : '铜矿 +1';
+        say(message + (save() ? '' : ' · 未存档'));
+        invalidateLighting();
+      });
+    },
+  };
   const market = PeachMarket.create({
     speak,
     hush,
-    ready: () => !crossing && !hero.userData.busy(),
+    ready: () => !crossing && !hero.userData.busy() && !fishing.active,
+    cast: (mode) => {
+      if (active === farm && within(fishingSpot)) fishing.begin(mode);
+    },
     lock() {
       keys.clear();
       tapped = joy = mouse = null;
       hoverTag.hidden = true;
       $('msg').style.opacity = '0';
     },
-    wallet: () => ({ coins, bag }),
+    wallet: () => ({ coins, bag, day, deliveries, look, flock, fish, ore, tools, yard, estate }),
+    area: () => (active === farm ? 'farm' : roomIds.find((id) => scenes[id].cached === active)),
+    feedPond() {
+      if (active !== scenes.pond.cached || !near?.pond) return;
+      hero.userData.perform('feed', new T.Vector3(near.box[0], 0, near.box[1]));
+      active.splash(elapsed, near.box[0] < -1);
+      say('已投喂 · 午夜生长');
+    },
+    portraits: art.objects,
+    changeLook() {
+      look = look === 'silver' ? 'straw' : 'silver';
+      hero.userData.setLook(look);
+      const label = look === 'silver' ? '银发 · 桃叶' : '草帽 · 雏菊';
+      say(label + (save() ? '' : ' · 未存档'));
+    },
     commit(next) {
+      // Persist the complete transaction before changing live inventory or HUD.
+      if (!persist(next)) return false;
+      const expanded = next.estate && estate.field !== next.estate.field;
+      if (next.estate) estate = next.estate;
+      if (next.flock) flock = next.flock;
+      if (expanded) revealLand();
+      tools = next.tools;
+      yard = next.yard;
       coins = next.coins;
       bag = next.bag;
+      if (next.deliveries) deliveries = next.deliveries;
       refreshTime();
-      return save();
+      return true;
     },
   });
   function act() {
     if (market.isOpen() || crossing || hero.userData.busy()) return;
+    if (fishing.active) return fishing.pull();
     const door = atDoor();
     if (door) return travel(door);
-    if (active === farm) tend(near);
-    else if (near) use(near);
-    else say(active.help);
+    if (near) use(near);
+    else say(active === farm ? '靠近后互动' : active.help);
+  }
+  // Keep the cursor preview and the watering action on the same row.
+  function sidePlot(q, step) {
+    if (!tools.wide || !q.open || q.state !== 1) return null;
+    const other = rows[q.row][q.col + step];
+    return other?.open && other.state === 1 ? other : null;
   }
   function tend(q) {
     if (!q) {
       say('靠近后互动');
       return;
     }
+    if (!q.open) return market.estate();
     const stage = q.state;
-    if (stage !== 2) hero.userData.perform(stage, q.m.position, () => updatePlants());
-    if (q.state === 3) {
+    if (stage === 2) return say('已浇水');
+    if (stage === 3 && !Number.isSafeInteger(bag.turnip + 1)) return say('背包已满');
+    const targets = [q];
+    if (stage === 1 && tools.wide) {
+      for (const side of [-1, 1]) {
+        const other = sidePlot(q, side);
+        if (other) targets.push(other);
+      }
+    }
+    const streams = targets.map((o) => o.m.position.x - q.m.position.x);
+    hero.userData.perform(stage, q.m.position, updatePlants, streams, !!tools.canDay);
+    let result;
+    if (stage === 3) {
       bag.turnip++;
       q.state = 0;
-      setTimeout(() => say('萝卜　+1'), 520);
-    } else if (q.state === 2) say('已浇水');
-    else {
-      q.state++;
-      say(q.state === 1 ? '已播种' : '已浇水');
+      result = '萝卜　+1';
+    } else {
+      for (const plot of targets) plot.state++;
+      result = stage === 0 ? '已播种' : targets.length === 1 ? '已浇水' : '已浇水 ×' + targets.length;
     }
-    save();
+    const text = result + (save() ? '' : ' · 未存档');
+    if (stage === 3) setTimeout(() => say(text), 520);
+    else say(text);
     refreshTime();
   }
   $('act').onclick = act;
 
-  $('help').onclick = () => say(active.help);
+  $('help').onclick = () => market.map();
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (!e.repeat && e.code === 'KeyM') {
       document.getElementById('music').click();
       return;
     }
+    if (!e.repeat && e.code === 'Escape' && fishing.active) return fishing.cancel();
     if (!e.repeat && e.code === 'KeyB') {
+      if (fishing.active) fishing.cancel();
       market.toggleBag();
+      return;
+    }
+    if (!e.repeat && e.code === 'KeyG') {
+      market.map();
       return;
     }
     if (market.isOpen()) return;
@@ -881,6 +1210,7 @@ void main(){
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => {
+    fishing.cancel();
     keys.clear();
     tapped = joy = mouse = null;
   });
@@ -910,13 +1240,11 @@ void main(){
         hit = obj;
       }
     }
+    if (fishing.active) return fishingSpot;
     for (const door of active.doors) test(door, ...door.box);
-    for (const obj of active.objects) test(obj, ...obj.box);
+    for (const obj of active.objects) if (!obj.inactive) test(obj, ...obj.box);
     if (active === farm) {
-      for (const hen of hens) {
-        const v = hen.position;
-        test(hen, v.x, v.z, hen.scale.y, 0.31, hen.scale.y);
-      }
+      test(fishingSpot, fishing.pool.x, jettyZ, 1.08, 1.13, 0.35);
       // Check visible foliage before projecting to soil so the top of a turnip is clickable too.
       if (!hit)
         for (const q of plots) {
@@ -932,6 +1260,10 @@ void main(){
     return hit;
   }
   function within(obj) {
+    if (obj.inactive) return false;
+    if (obj.animal) return Math.hypot(p.x - obj.box[0], p.z - obj.box[1]) <= reach;
+    if (obj === fishingSpot)
+      return Math.abs(p.z - jettyZ) <= 1.15 && p.x >= jettyX - 1.02 && p.x <= jettyX + 0.93;
     if (obj.to) return atDoor() === obj;
     if (obj.merchant) {
       // Either the clerk or the counter directly in front of that clerk is in reach.
@@ -950,21 +1282,24 @@ void main(){
     return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
   }
   function titleFor(obj) {
-    return obj.label ?? (obj.m ? verbs[obj.state] : '抚摸');
+    return obj.label ?? (obj.m ? (obj.open ? verbs[obj.state] : '扩地') : '抚摸');
   }
   function use(obj) {
     if (market.isOpen() || !obj || crossing || hero.userData.busy()) return;
+    if (fishing.active) return fishing.pull();
     if (!within(obj)) return say('靠近些');
     if (obj.to) return travel(obj);
+    if (obj.pond) return market.pond();
+    if (obj.workshop) return market.workshop();
     if (obj.merchant) return market.visit(obj.person);
     if (obj.m) return tend(obj);
     if (obj.use) return obj.use();
-    obj.userData.petted = elapsed;
-    say('小鸡很开心！');
   }
   function hover() {
     const obj =
-      mouse && !market.isOpen() && !crossing && !hero.userData.busy() ? pickTarget(mouse.x, mouse.y) : null;
+      mouse && !fishing.active && !market.isOpen() && !crossing && !hero.userData.busy()
+        ? pickTarget(mouse.x, mouse.y)
+        : null;
     const ok = obj && within(obj);
     canvas.style.cursor = obj ? (ok ? 'pointer' : 'not-allowed') : '';
     const show = !!obj && (!speaking || obj.person !== speaking);
@@ -975,8 +1310,13 @@ void main(){
       hoverTag.style.left = Math.min(innerWidth - 122, mouse.x + 15) + 'px';
       hoverTag.style.top = (mouse.y > 55 ? mouse.y - 42 : mouse.y + 22) + 'px';
     }
-    const plot = active === farm ? (obj?.m ? obj : obj ? null : near) : null;
+    const plot = active === farm && (obj ?? near)?.m ? (obj ?? near) : null;
     ring.visible = !!plot && !hero.userData.busy();
+    for (const { edge, side } of previewRings) {
+      const extra = ring.visible && (!obj || ok) && sidePlot(plot, side);
+      edge.visible = !!extra;
+      if (extra) edge.position.set(extra.m.position.x, 0.041, extra.m.position.z);
+    }
     if (plot) {
       ring.material.color.setHex(obj && !ok ? 0xff7568 : 0xffffef);
       ring.position.set(plot.m.position.x, 0.041, plot.m.position.z);
@@ -1012,8 +1352,8 @@ void main(){
     if (e.isPrimary) tapped = joy = null;
   };
   function walk(x, z) {
-    if (z < -2.33 && x < 0.15) return false;
-    if (x < -8.7 || x > 10.1 || z < -6.2 || z > 6.18) return false;
+    if (z < -2.33 && x < -0.08) return false;
+    if (x < -8.97 || x > 10.1 || z < -6.2 || z > (x < 1.58 ? 8.97 : 6.18)) return false;
     if (x > 3.97 && x < 8.81 && Math.abs(z) < 0.68) return true;
     if (Math.abs(x - bank(z)) < 1.7 || (x > 3.97 && x < 8.81 && Math.abs(z) < 0.96)) return false;
     return !solids.some(([a, b, w, d]) => Math.abs(x - a) < w + 0.21 && Math.abs(z - b) < d + 0.18);
@@ -1041,32 +1381,93 @@ void main(){
 
     water.visible = meadow.visible = true;
   }
-  function farmFrame(t, running) {
+  function updateHens(t) {
     hens.forEach((h, i) => {
-      let x = 2.3 + 0.81 * sin(t * 0.52 + i * 2.03),
-        z = 1.55 + i * 0.87 + 0.45 * cos(t * 0.63 + i * 4);
-      const height = i === 1 ? 0.37 : 0.68;
+      const { badge, petted, sh } = h.userData,
+        bird = flock.birds[i];
+      h.inactive = i >= estate.pens[0].size;
+      h.visible = sh.visible = !h.inactive;
+      if (h.inactive) {
+        badge.visible = false;
+        return;
+      }
+      let x = [-11.1, -9.55, -6.75, -7.19][i] + 0.49 * sin(t * 0.52 + i * 2.03),
+        z = [-2.51, 0.16, -3.51, -0.79][i] + 0.42 * cos(t * 0.63 + i * 4);
+      const since = t - petted;
+      const height = PeachFlock.adult(i, bird) ? 0.68 : 0.37 + bird.careDays * 0.055;
+      h.material = height < 0.68 ? props[1] : i === 1 ? goldenHen : props[i % 3];
+      h.scale.set((cos(t * 0.52 + i * 2.03) > 0 ? 1 : -1) * height, height, 1);
+      // Stay in reach during the pat, then ease back onto the normal wandering path.
+      const blend = Math.min(1, Math.max(0, (since - 0.65) / 0.55));
+      x = h.position.x + (x - h.position.x) * blend;
+      z = h.position.z + (z - h.position.z) * blend;
       h.position.set(x, height * 0.465 + 0.028 * Math.abs(sin(t * 6 + i)), z);
-      const since = t - h.userData.petted;
-      if (since < 0.77) h.position.y += 0.28 * Math.abs(sin((since * tau) / 0.77));
-      h.scale.x = (cos(t * 0.52 + i * 2.03) > 0 ? 1 : -1) * height;
-      h.userData.sh.position.set(x, 0.018, z);
+      if (since > 0.24 && since < 0.7) h.position.y += 0.19 * sin(((since - 0.24) * Math.PI) / 0.46);
+      sh.position.set(x, 0.018, z);
+      sh.scale.set(height * 1.18, height * 0.8, 1);
+      const heart = since > 0.22 && since < 1.14;
+      badge.visible = heart || bird.eggs > 0;
+      if (badge.visible) {
+        badge.material = heart ? loveBadge : eggBadge;
+        badge.position.set(x, height + 0.25 + (heart ? since * 0.38 : 0.035 * sin(3 * t + i)), z);
+      }
+      const cared = bird.lastCare === day;
+      h.label = bird.eggs ? '收蛋' : cared ? '抚摸' : '喂食';
+      h.box[0] = x;
+      h.box[1] = z;
+      h.box[2] = Math.max(0.55, height);
+      h.box[4] = height + (badge.visible ? 0.47 : 0);
+      h.priority = bird.eggs ? -0.4 : cared ? 0.63 : 0;
     });
+  }
+  const pasture = {
+    hens,
+    updateHens,
+    loveBadge,
+    state: () => ({ yard, day, estate }),
+    manage: (k) => market.estate(k),
+    owned: (i) => PeachEstate.owned(estate, i),
+    care(i, target) {
+      if (!PeachEstate.owned(estate, i)) return;
+      const a = yard.herd[i];
+      hero.userData.perform(a.last === day ? 'pet' : 'feed', target);
+      const result = PeachPasture.care(yard, i, day, bag);
+      say(result + (save() ? '' : ' · 未存档'));
+    },
+  };
+  const notice = { box: [-3.62, 1.34, 1.61, 0.31, 1.53], label: '农场经营', use: () => market.estate() };
+  function farmFrame(t, running) {
     near = null;
     let best = Infinity;
     for (let q of plots) {
+      if (!q.open) continue;
       let v = q.m.position,
         d = Math.hypot(v.x - p.x, v.z - p.z);
-      const facing = [v.z - p.z, v.x - p.x, p.z - v.z, p.x - v.x][dir];
+      const facing = dir === 0 ? v.z - p.z : dir === 1 ? v.x - p.x : dir === 2 ? p.z - v.z : p.x - v.x;
       const score = d - 0.32 * facing + (q.state === 2 ? 0.24 : 0) + (d < 0.25 ? 0.6 : 0);
       if (d <= reach && score < best) {
         near = q;
         best = score;
       }
     }
-    let action = near ? verbs[near.state] : '互动';
+    if (within(notice) && (!near || p.z < 1.18)) near = notice;
+    if (within(fishingSpot)) near = fishingSpot;
+    fishingSpot.label = !fishing.active
+      ? '钓鱼'
+      : fishing.phase === 'bite'
+        ? '提竿！'
+        : fishing.phase === 'reel'
+          ? '收鱼'
+          : '等鱼';
+    let action = near ? titleFor(near) : '互动';
     let cx = followX * (camera.aspect < 1 ? 0.94 : Math.min(0.67, 1.06 / camera.aspect)),
       cz = followZ * 0.72;
+    // Ease toward the bank on narrow displays, keeping the bite cue inside the viewport.
+    if (camera.aspect < 0.55)
+      cx +=
+        Math.min(0.63, (0.55 - camera.aspect) * 4) *
+        Math.max(0, 1 - Math.abs(followZ - jettyZ) / 3) *
+        Math.min(1, Math.max(0, followX - 3));
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
     pollen.forEach(([a, b, c, s], i) => {
@@ -1111,9 +1512,36 @@ void main(){
     world: scene,
     walk,
     frame: farmFrame,
-    objects: [],
-    help: '左上回家 · 向右进镇',
+    fov: (a) => Math.min(37, Math.max(26, 46 / a)),
+    objects: [fishingSpot, notice],
+    help: '北上畜牧场 · 南下鱼塘 · 过桥进镇',
     doors: [
+      {
+        x: 0.91,
+        z: -4.94,
+        width: 1.015,
+        edge: -5.42,
+        sign: -1,
+        box: [1, -5.06, 1.97, 1.53, 0.48],
+        label: '去畜牧场',
+        to: 'ranch',
+        returnAt: [1, -3.94, 0],
+        arrival: [0, 4.56, 2],
+        preload: 3.6,
+      },
+      {
+        x: 2.38,
+        z: 5.34,
+        width: 0.78,
+        edge: 5.84,
+        sign: 1,
+        box: [2.38, 5.49, 1.58, 1.39, 0.46],
+        label: '去鱼塘',
+        to: 'pond',
+        returnAt: [2.38, 4.38, 2],
+        arrival: [-6.97, -4.09, 0],
+        preload: 3.29,
+      },
       {
         x: -3.58,
         z: -1.59,
@@ -1126,6 +1554,19 @@ void main(){
         returnAt: [-3.58, -1.15, 0],
         arrival: [0, 2.86, 2],
         preload: 3.72,
+      },
+      {
+        x: mineX,
+        z: -1.55,
+        width: 0.56,
+        edge: -1.9,
+        sign: -1,
+        box: [mineX, -2.04, 1.61, 0.88, 2.32],
+        label: '进矿洞',
+        to: 'mine',
+        returnAt: [mineX, -1.04, 0],
+        arrival: [0, 2.71, 2],
+        preload: 3.7,
       },
       {
         x: 9.39,
@@ -1142,15 +1583,17 @@ void main(){
       },
     ],
     floor: (x, z) =>
-      x > 3.9 && x < 8.87 && Math.abs(z) < 0.7
-        ? 0.18
-        : Math.abs(x + 3.58) < 0.82 && z < -1.41
-          ? z < -1.86
-            ? 0.3
-            : z < -1.64
-              ? 0.22
-              : 0.14
-          : 0,
+      Math.abs(x - jettyX) < 0.84 && Math.abs(z - jettyZ) < 0.71
+        ? 0.208
+        : x > 3.9 && x < 8.87 && Math.abs(z) < 0.7
+          ? 0.18
+          : Math.abs(x + 3.58) < 0.82 && z < -1.41
+            ? z < -1.86
+              ? 0.3
+              : z < -1.64
+                ? 0.22
+                : 0.14
+            : 0,
   };
   active = farm;
 
@@ -1159,18 +1602,22 @@ void main(){
   const cacheSeconds = 20;
   const interior = (suffix) => import('./cottage.js?v=6' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=2' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=3' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
+  const valley = (suffix) => import('./valley.js?v=3' + suffix);
   const scenes = {
+    ranch: { load: valley, parent: 'farm', track: 'farm' },
+    pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
+    mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
     town: { load: (suffix) => import('./town.js?v=2' + suffix), parent: 'farm' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },
   };
   const roomIds = Object.keys(scenes);
-  const trackFor = (id) => (scenes[id]?.parent === 'town' ? 'cottage' : id);
+  const trackFor = (id) => scenes[id]?.track ?? (scenes[id]?.parent === 'town' ? 'cottage' : id);
   async function prepareScene(id, slot) {
     const parent = slot.parent === 'farm' ? farm : scenes.town.cached;
     const entrance = parent.doors.find((d) => d.to === id);
@@ -1187,12 +1634,24 @@ void main(){
       clearTimeout(timeout);
     }
     await nextFrame();
+    // Keep the builders' cooperative checkpoints, but share a short frame
+    // slice across cheap steps. Limit the number of steps even on fast devices.
+    let started = performance.now(),
+      chunks = 0;
+    async function buildPause() {
+      if (++chunks < 3 && performance.now() - started < 1.5) return;
+      await nextFrame();
+      started = performance.now();
+      chunks = 0;
+    }
     const build = id === 'town' ? module.createTown : module.createInterior;
     const built = await build({
       id,
       entrance: { from: slot.parent, returnAt: entrance.returnAt },
+      mining,
+      pasture,
       speak,
-      pause: nextFrame,
+      pause: buildPause,
       T,
       camera,
       paint,
@@ -1224,6 +1683,7 @@ void main(){
       },
     });
     try {
+      built.parentId = slot.parent;
       await warmRoom(built);
       slot.cached = built;
       return built;
@@ -1277,9 +1737,12 @@ void main(){
           }
           await Promise.all(jobs);
           await nextFrame();
+          const drawStart = performance.now();
           drawPreview(scene, preview);
           for (const obj of group) obj.visible = false;
-          await nextFrame();
+          // Always allow a frame between draws. If a draw was cheap we can
+          // enqueue the next group's asynchronous shader jobs right away.
+          if (performance.now() - drawStart >= 1.5) await nextFrame();
         }
       } finally {
         for (const obj of meshes) obj.visible = true;
@@ -1325,7 +1788,7 @@ void main(){
     const town = scenes.town.cached;
     for (const id of roomIds) {
       const slot = scenes[id];
-      if (slot.cached === active || (id === 'town' && active !== farm)) {
+      if (slot.cached === active || active.parentId === id) {
         slot.expires = t + cacheSeconds;
         continue;
       }
@@ -1343,7 +1806,10 @@ void main(){
         slot.cached.dispose();
         slot.cached = null;
         const track = trackFor(id);
-        if (!roomIds.some((k) => trackFor(k) === track && (scenes[k].cached || scenes[k].preparing)))
+        if (
+          track !== 'farm' &&
+          !roomIds.some((k) => trackFor(k) === track && (scenes[k].cached || scenes[k].preparing))
+        )
           window.peachMusic?.release(track);
       }
     }
@@ -1371,6 +1837,7 @@ void main(){
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function travel(door) {
     if (market.isOpen() || crossing || hero.userData.busy()) return;
+    if (fishing.active) return;
     crossing = true;
     hush();
     keys.clear();
@@ -1380,7 +1847,13 @@ void main(){
     let timeout;
     try {
       // Slow networks keep the animated farm on screen. Never fade out to a loading screen.
-      timeout = setTimeout(() => say(door.to === 'town' ? '过桥中…' : '开门中…'), 300);
+      timeout = setTimeout(
+        () =>
+          say(
+            { town: '过桥中…', mine: '进矿洞…', ranch: '去畜牧场…', pond: '去鱼塘…' }[door.to] ?? '开门中…',
+          ),
+        300,
+      );
       const nextScene = await destination(door.to);
       clearTimeout(timeout);
       fade.classList.add('closed');
@@ -1434,6 +1907,12 @@ void main(){
     }
     let len = market.isOpen() || crossing || hero.userData.busy() ? 0 : Math.hypot(x, z),
       running = !!len;
+    if (len && fishing.active) {
+      if (fishing.phase === 'reel') {
+        len = 0;
+        running = false;
+      } else fishing.cancel();
+    }
     if (len) {
       dir = Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2;
       let speed = ((keys.has('ShiftLeft') ? 5.4 : 3.55) * dt) / len;
@@ -1442,6 +1921,7 @@ void main(){
     }
     p.y = active.floor(p.x, p.z);
     hero.userData.pose(t, dt, dir, running);
+    if (active === farm) fishing.animate(t, dt);
     followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
     followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
     if (!crossing) updateProximity(t);
@@ -1452,7 +1932,7 @@ void main(){
       let best = Infinity;
       for (const obj of active.objects)
         if (within(obj)) {
-          const distance = Math.hypot(obj.box[0] - p.x, obj.box[1] - p.z);
+          const distance = Math.hypot(obj.box[0] - p.x, obj.box[1] - p.z) + (obj.priority ?? 0);
           if (distance < best) {
             near = obj;
             best = distance;

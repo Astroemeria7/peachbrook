@@ -48,12 +48,13 @@ function createFarmer(T, scene, aura) {
   ball(chest, 0xc47734, 0.217, 0.12, -0.04, 0.069, 0.063, 0.12);
   ball(chest, brass, 0.283, 0.11, -0.04, 0.016, 0.015, 0.022);
   // Rounded face, individual locks and a braided ponytail.
-  ball(neck, hair, 0, 0.036, -0.048, 0.334, 0.332, 0.306);
+  const classic = group(neck);
+  ball(classic, hair, 0, 0.036, -0.048, 0.334, 0.332, 0.306);
   ball(neck, skin, 0, -0.015, 0.063, 0.301, 0.274, 0.255);
   const eyes = [],
     legs = [],
     arms = [],
-    braid = group(neck, -0.214, -0.096, -0.178);
+    braid = group(classic, -0.214, -0.096, -0.178);
   for (let j = 0; j < 5; j++)
     ball(braid, j % 2 ? lock : hair, 0.026 * (j % 2), -j * 0.077, -j * 0.036, 0.09 - j * 0.006, 0.085, 0.082);
   ball(braid, red, 0.015, -0.331, -0.152, 0.074, 0.031, 0.069);
@@ -66,8 +67,8 @@ function createFarmer(T, scene, aura) {
     eyes.push(eye);
     ball(eye, 0x281922, 0, 0, 0, 0.033, 0.064, 0.018);
     ball(eye, 0xfff7e8, -0.007, 0.026, 0.016, 0.013, 0.017, 0.008);
-    ball(neck, lock, d * 0.266, 0.047, 0.162, 0.062, 0.171, 0.067).rotation.z = d * 0.18;
-    ball(neck, hair, d * 0.213, 0.156, 0.2, 0.108, 0.148, 0.085).rotation.z = d * 0.61;
+    ball(classic, lock, d * 0.266, 0.047, 0.162, 0.062, 0.171, 0.067).rotation.z = d * 0.18;
+    ball(classic, hair, d * 0.213, 0.156, 0.2, 0.108, 0.148, 0.085).rotation.z = d * 0.61;
     box(chest, teal, d * 0.108, 0.288, 0.12, 0.054, 0.166, 0.04).rotation.z = -d * 0.1;
     ball(chest, brass, d * 0.105, 0.247, 0.168, 0.019, 0.019, 0.015);
     let thigh = group(hips, d * 0.094, 0, 0),
@@ -90,9 +91,9 @@ function createFarmer(T, scene, aura) {
     arms.push({ arm, elbow, hand, d });
   }
   for (let i = -1; i <= 1; i++)
-    ball(neck, lock, i * 0.087, 0.178, 0.257, 0.064, 0.119, 0.045).rotation.z = -0.55;
+    ball(classic, lock, i * 0.087, 0.178, 0.257, 0.064, 0.119, 0.045).rotation.z = -0.55;
   ball(neck, 0xa4463b, 0, -0.134, 0.295, 0.028, 0.01, 0.011);
-  const hat = group(neck, 0, 0.227, -0.033);
+  const hat = group(classic, 0, 0.227, -0.033);
   hat.rotation.x = -0.19;
   hat.rotation.z = -0.052;
   ball(hat, 0xc68839, 0, 0.01, 0, 0.476, 0.04, 0.435);
@@ -115,6 +116,57 @@ function createFarmer(T, scene, aura) {
       0.032,
     );
   ball(hat, gold, 0.26, 0.105, 0.241, 0.036, 0.037, 0.022);
+  // Independent hairstyle on the same rig. Rounded waves and a peach-leaf pin.
+  const silver = group(neck),
+    crown = group(silver, 0.03, 0.31, -0.085);
+  const frost = 0xf1f5ff,
+    pearl = 0xc9d6ee,
+    shade = 0x96a4c4;
+  ball(silver, shade, 0, 0.044, -0.058, 0.35, 0.339, 0.312);
+  ball(silver, pearl, 0, 0.16, -0.066, 0.358, 0.255, 0.333);
+  for (const d of [-1, 1]) {
+    ball(silver, pearl, d * 0.29, 0.065, 0.09, 0.088, 0.174, 0.129).rotation.z = d * 0.24;
+    ball(silver, frost, d * 0.27, 0.147, 0.159, 0.084, 0.153, 0.092).rotation.z = d * 0.47;
+    ball(silver, shade, d * 0.226, -0.065, -0.22, 0.113, 0.118, 0.128);
+    ball(silver, pearl, d * 0.258, 0.046, -0.199, 0.135, 0.188, 0.133).rotation.z = d * 0.27;
+    ball(silver, 0x675365, d * 0.117, 0.026, 0.3, 0.054, 0.009, 0.013).rotation.z = d * 0.08;
+  }
+  for (const [x, y, z, angle, size, tone] of [
+    [-0.174, 0.215, 0.208, -0.71, 0.158, pearl],
+    [-0.068, 0.208, 0.231, -0.84, 0.19, frost],
+    [0.065, 0.191, 0.249, -0.51, 0.148, pearl],
+    [0.177, 0.209, 0.211, 0.53, 0.151, frost],
+    [0.123, 0.318, 0.068, 0.9, 0.153, pearl],
+    [-0.094, 0.326, 0.043, -1.06, 0.171, frost],
+  ])
+    ball(silver, tone, x, y, z, 0.106, size, 0.103).rotation.z = angle;
+  ball(crown, pearl, -0.04, 0.1, -0.005, 0.062, 0.105, 0.059).rotation.z = 0.86;
+  ball(crown, frost, -0.113, 0.141, 0, 0.073, 0.042, 0.041).rotation.z = -0.23;
+  ball(silver, 0x318467, 0.262, 0.196, 0.238, 0.03, 0.069, 0.033).rotation.z = -0.8;
+  ball(silver, 0xff8157, 0.235, 0.137, 0.252, 0.048, 0.047, 0.043);
+  ball(silver, 0xffcf77, 0.219, 0.148, 0.28, 0.022, 0.023, 0.018);
+  // Fit the jewellery, hair and clothes to their own joints once. Each rigid
+  // group shares a draw and shadow pass, without merging any animated joints.
+  const enamel = new T.MeshStandardMaterial({ roughness: 0.78 });
+  for (const joint of [neck, chest, silver, classic, hat, braid]) {
+    for (const geo of [ballGeo, blockGeo]) {
+      const pieces = joint.children.filter((o) => o.geometry === geo);
+      if (pieces.length < 3) continue;
+      const batch = new T.InstancedMesh(geo, enamel, pieces.length);
+      pieces.forEach((piece, i) => {
+        piece.updateMatrix();
+        batch.setMatrixAt(i, piece.matrix);
+        batch.setColorAt(i, piece.material.color);
+        joint.remove(piece);
+      });
+      batch.castShadow = batch.receiveShadow = true;
+      joint.add(batch);
+    }
+  }
+  root.userData.setLook = (look) => {
+    silver.visible = look === 'silver';
+    classic.visible = !silver.visible;
+  };
   const contact = new T.Mesh(
     new T.PlaneGeometry(1.03, 0.62),
     new T.MeshBasicMaterial({
@@ -135,20 +187,41 @@ function createFarmer(T, scene, aura) {
   const can = group(body),
     hoe = group(body),
     crop = group(body);
-  tube(can, 0x368590, 0, -0.094, 0, 0.157, 0.242);
-  tube(can, 0x9dd5ce, 0, 0.024, 0, 0.168, 0.024);
+  const tank = tube(can, 0x368590, 0, -0.094, 0, 0.157, 0.242);
+  const lip = tube(can, 0x9dd5ce, 0, 0.024, 0, 0.168, 0.024);
   tube(can, 0x194958, 0, 0.036, 0, 0.13, 0.012);
   mesh(can, new T.TorusGeometry(0.135, 0.019, 7, 20), 0x80bbb1, 0, 0.042, 0, 1, 1, 1);
-  tube(can, 0x4f9894, 0, -0.066, 0.252, 0.041, 0.33).rotation.x = 1.11;
+  const spout = tube(can, 0x4f9894, 0, -0.066, 0.252, 0.041, 0.33);
+  spout.rotation.x = 1.11;
+  const copperFinish = new T.MeshStandardMaterial({ color: 0xe87939, roughness: 0.42, metalness: 0.18 });
   const nozzle = group(can, 0, 0.018, 0.403);
   tube(nozzle, 0xdcb775, 0, 0, 0, 0.075, 0.071).rotation.x = 1.11;
   tube(hoe, 0xb27742, 0, 0, 0.275, 0.029, 1.05).rotation.x = Math.PI / 2;
   box(hoe, iron, 0, -0.078, 0.755, 0.258, 0.224, 0.044);
   box(hoe, 0xc7d5d1, 0, -0.189, 0.755, 0.259, 0.027, 0.045);
+  const pickaxe = group(body);
+  tube(pickaxe, 0x9e542d, 0, 0, 0.29, 0.034, 0.98).rotation.x = Math.PI / 2;
+  box(pickaxe, iron, 0, 0, 0.747, 0.111, 0.3, 0.11);
+  for (const d of [-1, 1]) {
+    box(pickaxe, 0x8496ab, 0, 0.194 * d, 0.698, 0.084, 0.187, 0.091, d * -0.54);
+    mesh(pickaxe, new T.ConeGeometry(0.057, 0.194, 6), 0xd2e3ee, 0, 0.316 * d, 0.608, 1, 1, 1).rotation.x =
+      d === 1 ? -0.82 : Math.PI + 0.82;
+  }
+  tube(pickaxe, brass, 0, 0, 0.586, 0.048, 0.079).rotation.x = Math.PI / 2;
   ball(crop, 0xe95359, 0, -0.01, 0, 0.131, 0.135, 0.13);
   ball(crop, cream, 0, -0.107, 0, 0.087, 0.078, 0.087);
   for (let i = -2; i <= 2; i++)
     ball(crop, i % 2 ? 0x589833 : 0x7cba44, i * 0.06, 0.153, 0, 0.056, 0.125, 0.049).rotation.z = -i * 0.45;
+  // Rod shares the same pose root as the other tools. Its tip anchors the world-space line.
+  const rod = group(body, 0.12, 0.65, 0.31);
+  rod.visible = false;
+  mesh(rod, new T.CylinderGeometry(0.012, 0.031, 1.55, 8), 0x916136, 0, 0.68, 0, 1, 1, 1);
+  tube(rod, 0x393138, 0, -0.042, 0, 0.042, 0.31);
+  for (const y of [0.12, 0.67, 1.23]) tube(rod, brass, 0, y, 0, 0.031, 0.045);
+  ball(rod, 0xbd4735, 0.036, 0.065, 0, 0.052, 0.084, 0.077);
+  root.userData.rod = rod;
+  root.userData.rodTip = group(rod, 0, 1.46, 0);
+  root.userData.fishing = null;
   const motes = Array.from({ length: 34 }, (_, i) => {
     const m = ball(root, i < 22 ? 0x87e2ff : i % 2 ? 0x7d4926 : 0xbb7240, 0, 0, 0, 0.02, 0.02, 0.02);
     m.castShadow = false;
@@ -166,16 +239,22 @@ function createFarmer(T, scene, aura) {
     fill.intensity = [0.61, 0.76, 0.87][m];
   };
   root.userData.busy = () => !!action;
-  root.userData.perform = (type, target, apply) => {
+  root.userData.perform = (type, target, apply, streams = [0], copper = false) => {
+    if (type === 1) {
+      tank.material = copper ? copperFinish : mats.get(0x368590);
+      lip.material = copper ? mats.get(brass) : mats.get(0x9dd5ce);
+      spout.material = copper ? copperFinish : mats.get(0x4f9894);
+    }
     const dx = target.x - root.position.x,
       dz = target.z - root.position.z;
     action = {
       type,
       time: 0,
-      duration: type === 1 ? 1.27 : type === 0 ? 1.16 : 1.06,
+      duration: type === 'feed' || type === 'pet' ? 0.83 : type === 1 ? 1.27 : type === 0 ? 1.16 : 1.06,
       dist: Math.hypot(dx, dz),
       angle: Math.atan2(dx, dz),
       apply,
+      streams,
     };
   };
   function smooth(v) {
@@ -188,7 +267,11 @@ function createFarmer(T, scene, aura) {
     if (A) A.time += dt;
     const q = A ? Math.min(1, A.time / A.duration) : 0;
     if (running) restAngle = [0, Math.PI / 2, Math.PI, -Math.PI / 2][dir];
+    const fishing = root.userData.fishing;
     if (A) restAngle = A.angle;
+    if (fishing) restAngle = fishing.angle;
+    rod.visible = !!fishing;
+    if (fishing) rod.rotation.x = fishing.pitch;
     let dest = restAngle;
     yaw += Math.atan2(sin(dest - yaw), cos(dest - yaw)) * (1 - Math.exp(-(A ? 23 : 14) * dt));
     root.rotation.y = yaw;
@@ -204,17 +287,22 @@ function createFarmer(T, scene, aura) {
           : 0),
       bob = Math.abs(sin(phase)) * 0.048 * walk;
     const pour = A?.type === 1,
-      dig = A?.type === 0,
-      pull = A?.type === 3;
+      mining = A?.type === 'mine',
+      dig = A?.type === 0 || mining,
+      pull = A?.type === 3,
+      feed = A?.type === 'feed',
+      care = feed || A?.type === 'pet';
     const work = windowed(q, 0.045, 0.26, 0.75, 0.98),
-      bend = pull
-        ? windowed(q, 0.09, 0.36, 0.42, 0.63)
-        : dig
-          ? windowed(q, 0.28, 0.42, 0.7, 0.92)
-          : work * 0.49;
+      bend = care
+        ? 0.86 * work
+        : pull
+          ? windowed(q, 0.09, 0.36, 0.42, 0.63)
+          : dig
+            ? windowed(q, 0.28, 0.42, 0.7, 0.92)
+            : work * 0.49;
     const lift = pull ? windowed(q, 0.44, 0.64, 0.79, 0.97) : 0,
       swing = dig ? windowed(q, 0.11, 0.24, 0.27, 0.43) : 0;
-    body.position.z = A ? (A.dist - 0.86) * work : 0;
+    body.position.z = A ? (A.dist - (care ? 0.64 : 0.86)) * work : 0;
     hips.position.y = 0.41 + bob + 0.007 * sin(t * 3) - 0.163 * bend + 0.073 * lift;
     chest.rotation.x = 0.072 * walk + 0.82 * bend - 0.16 * swing - 0.2 * lift;
     chest.rotation.y = -0.14 * stride;
@@ -222,7 +310,10 @@ function createFarmer(T, scene, aura) {
     neck.rotation.x = -0.33 + 0.04 * sin(t * 2.3) + 0.18 * work + 0.1 * bend - 0.12 * lift;
     neck.rotation.y = 0.104 * sin(t * 1.62) * (1 - work);
     braid.rotation.x = 0.2 * sin(t * 3.3) + 0.39 * stride - 0.51 * bend;
-    for (const eye of eyes) eye.scale.y = 1 - 0.96 * Math.pow(Math.max(0, cos(t * 1.67)), 255);
+    crown.rotation.z = 0.16 * stride + 0.065 * sin(t * 2.1) - 0.22 * bend;
+    const sleepy = silver.visible && !running && !A;
+    const eyeHeight = (sleepy ? 0.62 : 1) * (1 - 0.96 * Math.pow(Math.max(0, cos(t * 1.67)), 255));
+    for (const eye of eyes) eye.scale.y = eyeHeight;
     for (const { thigh, knee, ankle, d } of legs) {
       thigh.rotation.x = -d * stride * 0.73 - 0.96 * bend;
       knee.rotation.x = Math.max(0, -d * stride) * 0.91 + 1.91 * bend;
@@ -232,8 +323,21 @@ function createFarmer(T, scene, aura) {
       arm.rotation.x = d * stride * 0.69 - 0.063 - 1.12 * work - 0.95 * swing - 1.22 * lift + 0.55 * bend;
       arm.rotation.z = d * (0.155 + 0.038 * sin(t * 3) - 0.42 * work);
       elbow.rotation.x = -0.19 - 0.27 * work - 0.29 * lift;
+      if (fishing) {
+        arm.rotation.x = -1.15 - (1.3 - fishing.pitch) * 0.38;
+        elbow.rotation.x = -0.98;
+        arm.rotation.z = d === 1 ? -0.18 : 0.68;
+      } else if (care) {
+        arm.rotation.x = work * (d === 1 ? -1.48 : -0.84);
+        elbow.rotation.x = work * (d === 1 ? -0.41 + 0.27 * sin(q * tau * 3) : -0.79);
+      }
     }
-    hoe.visible = dig && q > 0.1 && q < 0.69;
+    hoe.visible = dig && !mining && q > 0.1 && q < 0.69;
+    pickaxe.visible = mining && q > 0.06 && q < 0.79;
+    if (mining) {
+      pickaxe.position.set(0, 0.78 - 0.127 * bend, 0.22);
+      pickaxe.rotation.x = 0.051 * bend - 1.63 * swing;
+    }
     can.visible = pour && q > 0.09 && q < 0.9;
     crop.visible = pull && q > 0.43 && q < 0.89;
     hoe.position.set(0, 0.66 - 0.26 * bend, 0.28);
@@ -242,7 +346,7 @@ function createFarmer(T, scene, aura) {
     can.rotation.x = 0.12 + 0.96 * windowed(q, 0.21, 0.39, 0.65, 0.79);
     crop.position.set(0, 0.206 + 0.98 * lift, 0.83 - 0.45 * lift);
     crop.scale.setScalar(1 - smooth((q - 0.79) * 10));
-    if (A && A.apply && q >= (pull ? 0.43 : dig ? 0.72 : 0.56)) {
+    if (A && A.apply && q >= (mining ? 0.425 : pull ? 0.43 : dig ? 0.72 : 0.56)) {
       A.apply();
       A.apply = null;
     }
@@ -253,26 +357,46 @@ function createFarmer(T, scene, aura) {
     for (let i = 0; i < motes.length; i++) {
       let m = motes[i];
       m.visible = false;
+      // Convert each bed's world-X offset to the farmer's rotating frame.
+      const dx = pour ? A.streams[i % A.streams.length] : 0;
+      const side = dx * cos(yaw),
+        ahead = dx * sin(yaw);
       if (i < 22 && pour) {
         const u = (q - 0.295 - i * 0.0185) / 0.218;
         if (u < 0 || u > 1) continue;
         m.visible = true;
         m.scale.set(0.021, 0.043, 0.021);
         m.position.set(
-          localNozzle.x * (1 - u) + sin(i * 8) * u * 0.15,
-          localNozzle.y * (1 - u * u) + 0.025,
-          localNozzle.z * (1 - u) + u * (A.dist + 0.18 * cos(i * 9)),
+          localNozzle.x * (1 - u) + (side + sin(i * 8) * 0.15) * u,
+          localNozzle.y * (1 - u * u) + 0.025 + Math.abs(dx) * u * (1 - u) * 0.42,
+          localNozzle.z * (1 - u) + u * (A.dist + ahead + 0.18 * cos(i * 9)),
+        );
+      } else if (i >= 22 && feed) {
+        // A short toss, sharing the existing soil particles and brass material.
+        const u = (q - 0.25 - (i - 22) * 0.023) / 0.38;
+        if (u < 0 || u > 1) continue;
+        m.visible = true;
+        m.material = mats.get(brass);
+        m.scale.set(0.023, 0.018, 0.029);
+        m.position.set(
+          0.19 * (1 - u) + cos(i * 2.4) * u * 0.33,
+          0.42 * (1 - u * u) + 0.17 * u * (1 - u) + 0.024,
+          A.dist - 0.31 + u * (0.25 + 0.22 * sin(i * 7.2)),
         );
       } else if (i >= 22 && (dig || pull || pour)) {
         const u = (q - (pour ? 0.5 : dig ? 0.41 : 0.441) - (i - 22) * (pour ? 0.028 : 0.004)) / 0.27;
         if (u < 0 || u > 1) continue;
         m.visible = true;
-        m.material = pour ? motes[0].material : mats.get(i % 2 ? 0x7d4926 : 0xbb7240);
+        m.material = mining
+          ? mats.get(i % 2 ? brass : 0xd2e3ee)
+          : pour
+            ? motes[0].material
+            : mats.get(i % 2 ? 0x7d4926 : 0xbb7240);
         m.scale.setScalar((1 - u * 0.75) * (pour ? 0.021 : 0.041));
         m.position.set(
-          cos(i * 3.94) * u * 0.53,
-          0.03 + u * (1 - u) * (0.79 + (i % 3) * 0.42),
-          A.dist + sin(i * 3.94) * u * 0.5,
+          side + cos(i * 3.94) * u * 0.53,
+          (mining ? 0.63 * (1 - u * u) : 0) + 0.03 + u * (1 - u) * (0.79 + (i % 3) * 0.42),
+          A.dist + ahead + sin(i * 3.94) * u * 0.5,
         );
       }
     }

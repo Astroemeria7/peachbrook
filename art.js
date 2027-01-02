@@ -34,7 +34,7 @@ function paint(w, h, fn) {
 }
 const bank = (z) => 6.55 + 0.86 * sin(z * 0.55) + 0.3 * sin(z * 1.13),
   pathZ = (x) => -0.42 + 0.38 * sin(x * 0.74) - 0.4 * cos(x * 0.37),
-  soil = (x, z) => x > -4.9 && x < 1.15 && z > 1.72 && z < 6.48;
+  soil = (x, z) => x > -8.52 && x < 1.15 && z > 1.72 && z < 8.84;
 // Texture atlas coordinates are in source pixels. Keep a little room around each silhouette.
 async function loadArt() {
   const [trees, items] = await Promise.all(
@@ -77,7 +77,11 @@ async function loadArt() {
 }
 // Organic flagstones with individual bevels and weathered seams.
 function terrain() {
-  return paint(2048, 2048, (c, B, O, P) => {
+  // Keep the ploughed patch separate so purchasing land only repaints a rectangle.
+  const furrows = paint(660, 490, () => {}),
+    dirt = furrows.getContext('2d'),
+    beds = dirt.createImageData(660, 490);
+  const canvas = paint(2048, 2048, (c, B, O, P) => {
     const im = c.createImageData(2048, 2048),
       d = im.data,
       n = new Float32Array(65536).map(() => rand() * 2 - 1);
@@ -128,6 +132,7 @@ function terrain() {
           a = grain * 0.068 + m * 0.14 + l * 0.14,
           path = Math.min(
             Math.abs(z - pathZ(x)) - 0.8,
+            Math.abs(x - 2.38 - 0.16 * sin(z)) - 0.66 + Math.max(0, -z) * 1.3,
             Math.abs(x - 0.55 - sin(z * 0.8) * 0.7) - 0.82 + Math.max(0, z) * 1.3,
             Math.abs(x + 3.62) - 0.74 + Math.max(0, z, -3 - z),
           ),
@@ -142,9 +147,8 @@ function terrain() {
           G = 77;
           D = 57;
         } else if (f) {
-          R = 120;
-          G = 83;
-          D = 58;
+          const grassTone = t;
+
           let u = (x + 4.29) / 1.205,
             g = (z - 2.33) / 1.18;
           let dx = u - Math.round(u),
@@ -154,6 +158,12 @@ function terrain() {
             0.19 * Math.pow(Math.max(Math.abs(dx), Math.abs(dz)) * 2, 6) +
             0.045 * sin(z * 24 + grain + m);
           t += grain * 0.128 + r(-0.087, 0.087);
+          const at = ((j - 1116) * 660 + i - 460) * 4;
+          beds.data[at] = 120 * t;
+          beds.data[at + 1] = 83 * t;
+          beds.data[at + 2] = 58 * t;
+          beds.data[at + 3] = 255;
+          t = grassTone;
         } else if (path < a) {
           R = 171;
           G = 146;
@@ -177,6 +187,7 @@ function terrain() {
       }
     }
     c.putImageData(im, 0, 0);
+    dirt.putImageData(beds, 0, 0);
     for (let i = 0; i < 27000; i++) {
       let x = r(-13, 13),
         z = r(-11, 11),
@@ -184,9 +195,10 @@ function terrain() {
         v = z * 64 + 1024;
       if (soil(x, z)) {
         let b = r(0.35, 2.4);
-        O(u, v, b * 1.5, b, '#49281080');
-        B(u - b, v - b, b, 1, '#e9b780a0');
-        continue;
+        dirt.fillStyle = '#49281080';
+        dirt.fillRect(u - 460, v - 1116, b * 2, b);
+        dirt.fillStyle = '#e9b780a0';
+        dirt.fillRect(u - 460, v - 1116, b, 1);
       }
       if (
         Math.abs(z - pathZ(x)) < 0.71 ||
@@ -214,6 +226,8 @@ function terrain() {
       O(x * 64 + 1024, z * 64 + 1024, r(0.9, 2.9), r(0.9, 1.88), pick(['#f8bdba', '#ffede6', '#ecc9b7']));
     }
   });
+  canvas.furrows = furrows;
+  return canvas;
 }
 function pattern(kind) {
   return paint(256, 256, (c, B, O, P) => {

@@ -520,7 +520,19 @@ export async function furnishShop(k) {
       for (let j = 0; j < 3; j++)
         box(j % 2 ? clay : navy, 1.46 * s, 1.052 + j * 0.124, -1.156, 0.71, 0.112, 0.48, 0, 0.114 * j);
     }
-    inspect(0, -1.071, 5.39, 1.19, 1.62, '读公告', '今日集市 · 喷泉广场');
+    // A hammered copper sample sits beside the town clerk's ledger.
+    const copper = 0xcb642c;
+    cyl(copper, -0.76, 1.177, -0.98, 0.418, 0.36);
+    for (const y of [1.047, 1.349]) cyl(brass, -0.76, y, -0.98, 0.434, 0.034);
+    cyl(beam, -0.76, 1.371, -0.98, 0.34, 0.011);
+    cyl(copper, -1.045, 1.246, -0.98, 0.071, 0.387, 0.96);
+    cyl(brass, -1.205, 1.352, -0.98, 0.165, 0.065, 0.96);
+    for (let i = 0; i < 8; i++) {
+      const angle = (PI * (i + 0.5)) / 8;
+      cyl(brass, -0.76 + 0.162 * cos(angle), 1.35 + 0.162 * sin(angle), -0.98, 0.034, 0.073, angle);
+    }
+    room.objects.push({ box: [0, -1.071, 5.39, 1.19, 1.62], label: '农具工坊', workshop: true });
+    room.help = '柜台打造农具 · 沿红毯出门';
     for (const s of [-1, 1]) {
       const x = 4.81 * s;
       table(x, 1.641, 2.747, 0.804, 1.366);
@@ -577,7 +589,7 @@ export async function furnishShop(k) {
       }),
     );
     inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '西边是面包房，东边是花舍。');
-    inspect(4.81, -1.09, 2.72, 0.42, 2.14, '读公告', '请爱护广场的花木。');
+    inspect(4.81, -1.09, 2.72, 0.42, 2.14, '读公告', '今日集市 · 喷泉广场');
   }
   if (flower) addKeeper(k, room, 3.61, -2.035, [4.18, -0.53, 3.97, 1.38, 1.86]);
   return room;

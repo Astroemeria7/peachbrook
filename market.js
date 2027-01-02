@@ -2,6 +2,13 @@
 const PeachMarket = (() => {
   const goods = {
     turnip: { name: '萝卜', sell: 10 },
+    egg: { name: '鸡蛋', sell: 12 },
+    milk: { name: '鲜奶', sell: 16 },
+    truffle: { name: '松露', sell: 24 },
+    copper: { name: '铜矿', sell: 5 },
+    dace: { name: '银溪鱼', sell: 4 },
+    carp: { name: '金鲫', sell: 8 },
+    trout: { name: '桃花鳟', sell: 14 },
     bread: { name: '蜂蜜面包', buy: 8, sell: 5 },
     roll: { name: '奶油卷', buy: 12, sell: 7 },
     pie: { name: '桃子派', buy: 20, sell: 12 },
@@ -14,6 +21,12 @@ const PeachMarket = (() => {
       name: '麦香面包房',
       keeper: '麦穗',
       stock: ['bread', 'roll', 'pie'],
+      orders: [
+        ['turnip', 2, 28, '试炉的萝卜面包', '想试一炉咸面包，得用两棵脆萝卜。'],
+        ['daisy', 3, 25, '窗台上的春天', '窗边的小瓶空了，插上雏菊正好。'],
+        ['rose', 1, 21, '生日的花', '客人想给生日蛋糕配一枝粉蔷薇。'],
+        ['hyacinth', 1, 26, '留给老朋友', '想送老朋友一枝风信子，配刚烤好的派。'],
+      ],
       hello: '来啦！今天的面包刚出炉。',
       lines: [
         '我试着把萝卜揉进面团里，烤出来比想象中还甜。',
@@ -25,6 +38,12 @@ const PeachMarket = (() => {
       name: '春芽花舍',
       keeper: '铃兰',
       stock: ['daisy', 'rose', 'hyacinth'],
+      orders: [
+        ['bread', 1, 14, '迟到的早餐', '一早忙着扎花束，忘了吃早饭。'],
+        ['turnip', 3, 42, '萝卜留种', '想留几棵萝卜，等它们开出小白花。'],
+        ['roll', 2, 34, '桥边的野餐', '约了朋友在桥边野餐，带两个奶油卷吧。'],
+        ['pie', 1, 29, '花舍茶会', '下午有客人来喝茶，还差一份桃子派。'],
+      ],
       hello: '欢迎呀，来挑一枝花吧。',
       lines: [
         '闻到了吗？是窗下那盆风信子，昨晚才开的。',
@@ -57,10 +76,55 @@ const PeachMarket = (() => {
     const coins = wallet.coins - q.price * delta;
     const count = wallet.bag[id] + delta;
     if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(coins) || coins < 0) return null;
-    return { coins, bag: { ...wallet.bag, [id]: count } };
+    return { ...wallet, coins, bag: { ...wallet.bag, [id]: count } };
+  }
+  // Derive today's requests from the in-game calendar. Only the last delivery day needs saving.
+  function orderFor(wallet, shop) {
+    if (!Object.hasOwn(stores, shop) || !Number.isSafeInteger(wallet.day) || wallet.day < 1) return null;
+    const { orders, keeper } = stores[shop];
+    const [id, count, reward, title, story] = orders[(wallet.day - 1) % orders.length];
+    const done = wallet.deliveries?.[shop] === wallet.day;
+    return { id, count, reward, title, story, keeper, done, available: !done && wallet.bag[id] >= count };
+  }
+  function deliver(wallet, shop) {
+    const order = orderFor(wallet, shop);
+    if (!order?.available) return null;
+    const { id, count, reward } = order;
+    const coins = wallet.coins + reward;
+    if (!Number.isSafeInteger(coins)) return null;
+    return {
+      ...wallet,
+      coins,
+      bag: { ...wallet.bag, [id]: wallet.bag[id] - count },
+      deliveries: { ...wallet.deliveries, [shop]: wallet.day },
+    };
+  }
+  // The workshop consumes owned copper first. A quoted shortfall is optional.
+  function canQuote({ bag, tools }) {
+    if (tools.canDay) return null;
+    const used = Math.min(3, bag.copper),
+      missing = 3 - used;
+    return { used, missing, cost: 180 + missing * 20 };
+  }
+  function forgeCan(wallet, acceptedCost) {
+    const q = canQuote(wallet);
+    if (!q || q.cost !== acceptedCost || wallet.coins < q.cost) return null;
+    return {
+      ...wallet,
+      coins: wallet.coins - q.cost,
+      bag: { ...wallet.bag, copper: wallet.bag.copper - q.used },
+      tools: { canDay: wallet.day, wide: true },
+    };
   }
   // Small hand-drawn shop signs and inventory illustrations, no external requests.
   const drawings = {
+    milk: '<path fill="#fff8de" d="M11 5H21V10L25 16V28Q16 31 7 28V16L11 10Z"/><path fill="#b5e8e3" d="M7 17H25V25H7Z"/><path d="M10 3H22V7H10Z" fill="#d6583d"/><path fill="#38888d" d="M16 17Q9 24 16 24Q23 24 16 17Z"/>',
+    truffle:
+      '<path fill="#624033" d="M3 19L6 10L13 6L21 5L28 12L30 20L24 27L13 28L5 25Z"/><path d="M9 12L14 10L17 14L14 18L9 17ZM17 19L23 15L26 21L20 25ZM9 21L13 20L16 25L11 26ZM19 9L22 8L25 12L21 14Z" fill="#af754c"/>',
+    can: '<path d="M5 19C-2 18 0 8 8 12M9 12C7 1 21 1 20 12" stroke="#94502e" stroke-width="3" fill="none"/><path d="M18 19L27 9L30 12L20 25" fill="#d98140"/><path fill="#ffc866" d="M24 8L27 5L32 11L30 14Z"/><path fill="#cf652f" d="M5 11H22V26Q14 30 5 26Z"/><ellipse fill="#ffcf7c" cx="13.5" cy="11" rx="9" ry="2.4"/><ellipse fill="#61342b" cx="13.5" cy="11" rx="6" ry="1"/><path d="M6 24H21M9 16V22" stroke="#ffcf7c" stroke-width="2"/><path d="M16 16Q10 23 16 23Q22 23 16 16Z" fill="#b4f4f0"/>',
+    copper:
+      '<path d="M2 22L6 12L13 8L24 11L30 24L25 28H8Z" fill="#555263"/><path d="M8 16L10 6L18 3L23 11L17 19Z" fill="#ee8040"/><path d="M15 14L24 8L29 18L23 24L16 22Z" fill="#ffc373"/><path d="M4 21L11 13L19 19L14 26L6 25Z" fill="#ffae52"/><path d="M10 6L18 8L14 13M17 17L23 16L24 9M6 21L12 19L14 25" fill="none" stroke="#fff0a5" stroke-width="2"/>',
+    egg: '<path fill="#f6be79" d="M16 2C10 2 5 13 5 20C5 33 27 33 27 20C27 13 22 2 16 2Z"/><ellipse cx="14" cy="15" rx="7" ry="10" fill="#ffedc2" stroke="none"/><path d="M10 14Q11 10 14 8" stroke="white" stroke-width="3"/><circle cx="21" cy="22" r="1" fill="#ce8648" stroke="none"/>',
     turnip:
       '<path fill="#60a749" d="M15 15Q2 9 5 4Q12 3 15 11Q12 0 19 2L18 10Q23 2 28 5Q26 13 17 14Z"/><path fill="#fff6cf" d="M16 11C1 10 6 26 14 26L17 30L18 26C29 24 29 9 16 11Z"/><path d="M10 19h4m-3 3h2"/>',
     bread:
@@ -94,17 +158,45 @@ const PeachMarket = (() => {
         (5 + j * 1.66) +
         '" r="3.32"/>',
     ).join('');
+  function fishIcon(body, fin, pattern) {
+    return (
+      '<path fill="' +
+      fin +
+      '" d="M9 15L2 9L3 16L2 23L10 18M13 11L15 5L22 10M13 21L10 26L20 22"/>' +
+      '<path fill="' +
+      body +
+      '" d="M6 16Q15 3 27 13L31 16Q26 25 15 23Q9 22 6 16Z"/>' +
+      '<path fill="#fff4d9" stroke="none" d="M9 18Q16 21 29 16Q21 27 9 18Z"/>' +
+      pattern +
+      '<path fill="none" d="M22 11Q19 16 22 21"/><circle cx="25" cy="14.5" r="1.45" fill="#3e2b24"/>'
+    );
+  }
+  drawings.dace = fishIcon(
+    '#9be6ee',
+    '#669ea9',
+    '<path d="M10 16L19 14" stroke="#33779b" stroke-width="2"/>',
+  );
+  drawings.carp = fishIcon(
+    '#f7b443',
+    '#f68334',
+    '<path d="M12 14L14 16L16 13L18 15" stroke="#fff697" fill="none" stroke-width="2"/>',
+  );
+  drawings.trout = fishIcon(
+    '#fa9b97',
+    '#6a9e8f',
+    '<path d="M9 16L20 14" stroke="#f44d61" stroke-width="2"/><path d="M12 13h1M16 11h1M16 17h1" stroke-width="1.7"/>',
+  );
   const icon = (id) =>
     '<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" stroke="#6a3921" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.25">' +
     drawings[id] +
     '</svg>';
-  function create({ speak, hush, ready, lock, wallet, commit }) {
+  function create({ speak, hush, ready, lock, wallet, commit, changeLook, portraits, cast, area, feedPond }) {
     const $ = (id) => document.getElementById(id),
       dialog = $('market'),
       stock = $('stock'),
       receipt = $('receipt'),
       trade = $('trade');
-    const tabs = [...$('choices').querySelectorAll('button')];
+    const tabs = [...dialog.querySelectorAll('button[data-page]')];
     let person, store, mode, chosen, quantity;
     function close() {
       if (!dialog.open) return;
@@ -116,7 +208,12 @@ const PeachMarket = (() => {
     function talk(greeting = false) {
       person.wave = performance.now() / 1000;
       person.line ??= 0;
-      speak(person, store.keeper, greeting ? store.hello : store.lines[person.line++ % store.lines.length]);
+      const { flock, day } = wallet();
+      const hello =
+        person.merchant === 'bakery' && flock.firstEgg === day
+          ? '捡到第一枚蛋啦？做个松软的蛋糕正合适！'
+          : store.hello;
+      speak(person, store.keeper, greeting ? hello : store.lines[person.line++ % store.lines.length]);
     }
     function amount(n) {
       const q = quote(wallet(), person.merchant, mode, chosen);
@@ -136,7 +233,586 @@ const PeachMarket = (() => {
       $('basket').hidden = false;
       amount(1);
     }
-    function draw(autoSelect=true) {
+    function showOrder(shop) {
+      const current = wallet();
+      const { id, count, reward, title, story, keeper, done, available } = orderFor(current, shop);
+      const card = document.createElement('section');
+      card.className = 'request';
+      const heading = document.createElement('h3');
+      heading.textContent = keeper + ' · ' + title;
+      const note = document.createElement('p');
+      note.textContent = story;
+      const row = document.createElement('div');
+      row.className = 'goods';
+      row.innerHTML =
+        icon(id) +
+        '<span>' +
+        goods[id].name +
+        ' × ' +
+        count +
+        '<small>' +
+        (done ? '已交付' : '持有 ' + current.bag[id]) +
+        '</small></span><strong>' +
+        reward +
+        ' G</strong>';
+      card.append(heading, note, row);
+      if (mode === 'order' && !done) {
+        const button = document.createElement('button');
+        button.disabled = !available;
+        button.textContent = available
+          ? '交付 · +' + reward + ' G'
+          : '还差 ' + (count - current.bag[id]) + ' 份' + goods[id].name;
+        button.onclick = () => {
+          if (!dialog.open || mode !== 'order' || person?.merchant !== shop) return;
+          const next = deliver(wallet(), shop);
+          if (!next) return;
+          const saved = commit(next);
+          person.wave = performance.now() / 1000;
+          draw();
+          receipt.textContent = saved ? '委托完成　+' + reward + ' G' : '未能存档，委托未交付';
+        };
+        card.append(button);
+      }
+      stock.append(card);
+    }
+    let estateTab = -1;
+    function showEstate() {
+      const w = wallet(),
+        { estate, coins } = w,
+        k = estateTab;
+      const panel = document.createElement('div');
+      panel.className = 'ledger';
+      const menu = document.createElement('div');
+      menu.className = 'plotsMenu';
+      ['耕地', ...PeachEstate.kinds.map((v) => v.name)].forEach((name, index) => {
+        const btn = document.createElement('button');
+        btn.textContent = name;
+        btn.dataset.section = index - 1;
+        btn.setAttribute('aria-pressed', String(index - 1 === k));
+        btn.onclick = () => {
+          estateTab = index - 1;
+          draw();
+          stock.scrollTop = 0;
+        };
+        menu.append(btn);
+      });
+      const overview = document.createElement('section'),
+        actions = document.createElement('section');
+      overview.className = 'overview';
+      actions.className = 'plans';
+      panel.append(overview, actions);
+      stock.append(menu, panel);
+      const line = (content, css = 'ledgerLine') => {
+        const div = document.createElement('div');
+        div.className = css;
+        div.innerHTML = content;
+        overview.append(div);
+        return div;
+      };
+      const ask = (action) => {
+        const q = PeachEstate.offer(w, action, k);
+        if (!q) return;
+        const b = document.createElement('button');
+        b.dataset.plan = action;
+        b.className = 'contract';
+        b.innerHTML =
+          '<span>' + q.title + '</span><strong>' + (q.cost ? q.cost + ' G' : '免费') + '</strong>';
+        b.disabled = coins < q.cost;
+        if (b.disabled)
+          b.innerHTML =
+            '<span>' +
+            q.title +
+            '<small>还差 ' +
+            (q.cost - coins) +
+            ' G</small></span><strong>' +
+            q.cost +
+            ' G</strong>';
+        b.onclick = () => {
+          if (mode !== 'estate' || wallet().estate !== estate || b.disabled) return;
+          const kind = PeachEstate.kinds[k];
+          overview.replaceChildren();
+          actions.replaceChildren();
+          panel.className = 'ledger reviewing';
+          line(q.title, 'ledgerTitle');
+          line(
+            q.cost
+              ? '花费 ' + q.cost + ' G · 余额 ' + (coins - q.cost) + ' G'
+              : '春 ' + (w.day + kind.wait) + ' 日迎来' + kind.baby + '，预留 1 个栏位。',
+          );
+          const confirm = document.createElement('button'),
+            back = document.createElement('button');
+          confirm.className = 'contract';
+          confirm.dataset.plan = 'confirm';
+          confirm.textContent = action === 'breed' ? '确认繁育' : '确认支付';
+          back.textContent = '返回';
+          back.onclick = () => draw();
+          confirm.onclick = () => {
+            if (
+              !dialog.open ||
+              mode !== 'estate' ||
+              confirm.disabled ||
+              k !== estateTab ||
+              wallet().estate !== estate
+            )
+              return;
+            const next = PeachEstate.trade(wallet(), action, k);
+            if (!next) return;
+            if (!commit(next)) {
+              receipt.textContent = '未能存档，操作已取消';
+              return;
+            }
+            confirm.disabled = true;
+            draw();
+            receipt.textContent =
+              action === 'breed'
+                ? '已预留栏位 · 春 ' + next.estate.pens[k].due + ' 日出生'
+                : q.title + ' · 已完成';
+          };
+          actions.append(confirm, back);
+          receipt.textContent = '';
+          stock.scrollTop = 0;
+        };
+        actions.append(b);
+      };
+      if (k === -1) {
+        const current = PeachEstate.fields[estate.field],
+          next = PeachEstate.fields[estate.field + 1];
+        const size = current.width * current.depth;
+        line(icon('turnip') + '<b>屋前菜地</b><span>' + size + ' / 48 格</span>', 'noteHeading');
+        let grid = '';
+        for (let j = 0; j < 6; j++)
+          for (let i = 8; i > 0; i--) {
+            const has = i <= current.width && j < current.depth;
+            const newLand = next && i <= next.width && j < next.depth;
+            grid += '<i class="' + (has ? 'tilled' : newLand ? 'proposed' : '') + '"></i>';
+          }
+        line(grid, 'fieldDrawing');
+        const guide = document.createElement('div');
+        guide.className = 'fieldKey';
+        guide.innerHTML = next
+          ? '<b>下一次扩地</b><p>新增 ' +
+            (next.width * next.depth - size) +
+            ' 格</p><small>棕色为已有，金色为新增</small>'
+          : '菜地已全部开垦';
+        actions.append(guide);
+        ask('field');
+        receipt.textContent = '';
+        return;
+      }
+      const kind = PeachEstate.kinds[k],
+        p = estate.pens[k];
+      line(
+        icon(kind.icon) +
+          '<b>' +
+          kind.name +
+          '</b><span>' +
+          (p.level ? p.size + ' / ' + p.level * 2 + ' 栏' : '待开通') +
+          '</span>',
+        'noteHeading',
+      );
+      line(['鸡蛋 · 每日 12 G', '鲜奶 · 每日 16 G', '松露 · 两天 24 G'][k], 'yieldRate');
+      if (!p.level) {
+        line('开通后有 2 个空栏位。', 'penGuide');
+        const cost = document.createElement('div');
+        cost.className = 'penGuide';
+        cost.textContent = kind.adult + '每只 ' + kind.cost + ' G，需另购。';
+        actions.append(cost);
+        ask('open');
+      } else {
+        const list = line('', 'occupants');
+        for (let n = 0; n < p.level * 2; n++) {
+          const i = kind.slots[n],
+            animal = k === 0 ? w.flock.birds[i] : w.yard.herd[i];
+          const row = document.createElement('div');
+          if (n < p.size) {
+            const name = k === 0 ? PeachFlock.names[i] : PeachPasture.residents[i][0];
+            const ready = k === 0 ? animal.eggs : animal.ready;
+            const fed = (k === 0 ? animal.lastCare : animal.last) === w.day;
+            const young = k === 0 ? !PeachFlock.adult(i, animal) : animal.young;
+            row.innerHTML =
+              '<span>' +
+              name +
+              (young ? ' · ' + kind.baby : '') +
+              '</span><small>' +
+              (ready ? ['待收蛋', '待挤奶', '待收松露'][k] : fed ? '已喂食' : '待喂食') +
+              '</small>';
+          } else {
+            row.className = 'vacant';
+            row.textContent = n === p.size && p.due ? '已预留 · 春 ' + p.due + ' 日出生' : '空栏位';
+          }
+          list.append(row);
+        }
+        ask('buy');
+        ask('expand');
+        if (p.due || p.size === 4 || p.level === 1) {
+          const tip = document.createElement('p');
+          tip.className = 'penGuide';
+          tip.textContent = p.due
+            ? kind.baby + '将在春 ' + p.due + ' 日出生'
+            : p.size === 4
+              ? '栏位已满'
+              : '扩建后可' + (k ? '繁育' : '孵化') + kind.baby;
+          actions.append(tip);
+        } else {
+          const fed = PeachEstate.fed(w, k);
+          const tip = document.createElement('p');
+          tip.className = 'penGuide';
+          tip.textContent =
+            fed >= 2
+              ? kind.wait + ' 天后出生，喂满 ' + kind.grow + ' 天长大'
+              : '繁育需喂食两只成年动物 · ' + fed + '/2';
+          actions.append(tip);
+          ask('breed');
+        }
+      }
+      receipt.textContent = '';
+    }
+    function showNotes() {
+      const { estate } = wallet();
+      if (!estate.pens.some((p) => p.size)) {
+        const note = document.createElement('div');
+        note.className = 'ledgerLine';
+        note.textContent = '还没有小动物。在「经营」中开通畜棚，再购买第一只动物吧。';
+        stock.append(note);
+        return;
+      }
+      const { flock, day } = wallet();
+      const heading = document.createElement('div');
+      heading.className = 'noteHeading';
+      heading.innerHTML = icon('egg') + '<b>鸡群日记</b><span>累计收蛋 ' + flock.collected + ' 枚</span>';
+      if (estate.pens[0].size) stock.append(heading);
+      for (const [i, bird] of flock.birds.entries()) {
+        if (i >= estate.pens[0].size) continue;
+        const grown = PeachFlock.adult(i, bird);
+        const row = document.createElement('div');
+        row.className = 'goods bird';
+        const portrait = document.createElement('canvas');
+        portrait.width = portrait.height = 48;
+        const pen = portrait.getContext('2d');
+        if (i === 1 && grown) pen.filter = 'sepia(65%) saturate(155%)';
+        pen.drawImage(portraits[!grown ? 1 : i === 1 ? 0 : i % 3], 0, 0, 48, 48);
+        const status = bird.eggs ? '待收蛋' : bird.lastCare === day ? '已喂食' : '待喂食';
+        const growth = grown ? '照料 ' + bird.careDays + ' 天' : '成长 ' + bird.careDays + ' / 3';
+        const label = document.createElement('span');
+        label.innerHTML = PeachFlock.names[i] + '<small>' + growth + '</small>';
+        const mark = document.createElement('b');
+        mark.className = bird.eggs ? 'ready' : '';
+        mark.textContent = status;
+        row.append(portrait, label, mark);
+        stock.append(row);
+      }
+      const history = document.createElement('div');
+      history.className = 'milestones';
+      history.textContent = [
+        flock.firstEgg && '春 ' + flock.firstEgg + ' 日 · 第一枚鸡蛋',
+        flock.grew && '春 ' + flock.grew + ' 日 · 米粒长大了',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      if (history.textContent) stock.append(history);
+      const herd = wallet().yard.herd;
+      for (const [i, a] of herd.entries()) {
+        if (!PeachEstate.owned(estate, i)) continue;
+        const [name, id, days] = PeachPasture.residents[i],
+          row = document.createElement('div');
+        row.className = 'goods bird';
+        const status = a.ready ? (days === 1 ? '待挤奶' : '待捡松露') : a.last === day ? '已喂食' : '待喂食';
+        row.innerHTML =
+          icon(id) +
+          '<span>' +
+          name +
+          ' · ' +
+          (a.young ? (days === 1 ? '牛犊' : '猪崽') : days === 1 ? '奶牛' : '成猪') +
+          '<small>' +
+          (a.young
+            ? '还需照料 ' + a.young + ' 天'
+            : '累计 ' +
+              goods[id].name +
+              ' × ' +
+              a.collected +
+              (days === 2 ? ' · 寻觅 ' + (a.ready ? 2 : a.progress) + '/2' : '')) +
+          '</small></span><b class="' +
+          (a.ready ? 'ready' : '') +
+          '">' +
+          status +
+          '</b>';
+        stock.append(row);
+      }
+      receipt.textContent = '在「经营」里购买动物、查看繁育进度';
+    }
+    function showMine() {
+      const { ore, bag } = wallet();
+      const found = [1, 2, 4, 8].filter((bit) => ore.mask & bit).length;
+      const title = document.createElement('div');
+      title.className = 'noteHeading';
+      title.innerHTML = icon('copper') + '<b>青灯矿洞</b><span>今日已采 ' + found + ' / 4</span>';
+      const row = document.createElement('div');
+      row.className = 'goods';
+      row.innerHTML =
+        icon('copper') +
+        '<span>铜矿<small>背包 ' +
+        bag.copper +
+        ' 块 · 每块 5 G</small></span><strong>累计 ' +
+        ore.total +
+        '</strong>';
+      const log = document.createElement('div');
+      log.className = 'milestones';
+      log.textContent = ore.first
+        ? '春 ' + ore.first + ' 日 · 挖到第一块铜矿'
+        : '从农舍往西走，沿小铁轨进洞。';
+      stock.append(title, row, log);
+      showTool(false);
+      receipt.textContent = '铜色矿脉 · 午夜更新';
+    }
+    function showTool(atHall) {
+      const current = wallet(),
+        q = canQuote(current);
+      const card = document.createElement('section');
+      card.className = 'request toolCard';
+      const row = document.createElement('div');
+      row.className = 'goods';
+      const note = document.createElement('p');
+      row.innerHTML =
+        icon('can') +
+        '<span>铜水壶<small>' +
+        (q ? '同行最多浇三格' : '春 ' + current.tools.canDay + ' 日制成') +
+        '</small></span><strong>' +
+        (q ? '待打造' : current.tools.wide ? '三格' : '单格') +
+        '</strong>';
+      card.append(row, note);
+      stock.append(card);
+      if (!q) {
+        note.textContent = atHall
+          ? '已装备。在手账「采矿记录」里切换浇水范围。'
+          : '三格模式会一起浇灌左右的幼苗。';
+        if (atHall) return;
+        const toggle = document.createElement('button');
+        toggle.textContent = current.tools.wide ? '切换为单格' : '切换为三格';
+        toggle.onclick = () => {
+          if (!dialog.open || !['workshop', 'minebook'].includes(mode) || wallet().tools !== current.tools)
+            return;
+          if (!commit({ ...wallet(), tools: { ...current.tools, wide: !current.tools.wide } })) {
+            receipt.textContent = '未能存档，模式未变';
+            return;
+          }
+          draw();
+          receipt.textContent = wallet().tools.wide ? '已开启三格浇水' : '已开启单格浇水';
+        };
+        card.append(toggle);
+        return;
+      }
+      if (!atHall) {
+        note.textContent = '溪桥公所 · 180 G 和 3 块铜矿，可补差价。';
+        return;
+      }
+      note.textContent =
+        '工钱 180 G · 自备铜矿 ' +
+        q.used +
+        ' 块' +
+        (q.missing ? '。还差 ' + q.missing + ' 块，可请工匠代备，每块 20 G。' : '');
+      const confirm = document.createElement('button');
+      confirm.disabled = current.coins < q.cost;
+      confirm.textContent = (q.missing ? '补料并打造' : '确认打造') + ' · ' + q.cost + ' G';
+      if (confirm.disabled) receipt.textContent = '还差 ' + (q.cost - current.coins) + ' G';
+      confirm.onclick = () => {
+        if (!dialog.open || mode !== 'workshop' || confirm.disabled) return;
+        const next = forgeCan(wallet(), q.cost);
+        if (!next) return;
+        if (!commit(next)) {
+          receipt.textContent = '未能存档，未扣金币和铜矿';
+          return;
+        }
+        confirm.disabled = true;
+        draw();
+        receipt.textContent = '铜水壶已装备 · 三格浇水';
+      };
+      card.append(confirm);
+    }
+    function showFish() {
+      const { fish } = wallet();
+      const heading = document.createElement('div');
+      heading.className = 'noteHeading';
+      heading.innerHTML =
+        icon('dace') +
+        '<b>桃溪鱼谱</b><span>已发现 ' +
+        Object.keys(fish.book).length +
+        ' / ' +
+        PeachFishing.ids.length +
+        '</span>';
+      stock.append(heading);
+      for (const id of PeachFishing.ids) {
+        const entry = fish.book[id],
+          row = document.createElement('div');
+        row.className = 'goods fishRow' + (entry ? '' : ' mystery');
+        row.innerHTML =
+          icon(id) +
+          '<span>' +
+          (entry ? goods[id].name : '未发现') +
+          '<small>' +
+          (entry ? '春 ' + entry.first + ' 日初见 · 钓获 ' + entry.total + ' 尾' : '木桥南侧 · 溪边') +
+          '</small></span><strong>' +
+          (entry ? entry.best + ' cm' : '?') +
+          '</strong>';
+        stock.append(row);
+      }
+      receipt.textContent =
+        '今日免费饵 ' +
+        (PeachFishing.allowance - fish.used) +
+        ' / ' +
+        PeachFishing.allowance +
+        ' · 放生也记入图鉴';
+    }
+    function showPond() {
+      const current = wallet(),
+        { yard, bag, day } = current,
+        { school } = yard;
+      const hungry = school.filter((f) => f.fed !== day && f.age < 2).length;
+      const title = document.createElement('div');
+      title.className = 'noteHeading';
+      title.innerHTML =
+        icon('carp') +
+        '<b>塘中 ' +
+        school.length +
+        ' / ' +
+        PeachPasture.capacity +
+        ' 尾</b><span>繁育 ' +
+        yard.harvested +
+        ' 尾</span>';
+      stock.append(title);
+      const action = (type, key, label, disabled = false) => {
+        const button = document.createElement('button');
+        button.dataset.task = type;
+        button.disabled = disabled;
+        button.textContent = label;
+        button.onclick = () => {
+          if (!dialog.open || mode !== 'pond' || button.disabled || wallet().yard !== yard) return;
+          const next = PeachPasture.manage(wallet(), type, key);
+          if (!next) return;
+          if (!commit(next)) {
+            receipt.textContent = '未能存档，鱼塘未变';
+            return;
+          }
+          button.disabled = true;
+          if (type === 'feed') {
+            close();
+            feedPond();
+            return;
+          }
+          draw();
+          receipt.textContent =
+            type === 'stock'
+              ? '放入' + goods[key].name + ' × 1'
+              : '收回' + goods[school[key].id].name + ' × ' + (school[key].age === 2 ? 2 : 1);
+        };
+        return button;
+      };
+      const choices = document.createElement('div');
+      choices.className = 'stockFish';
+      for (const id of PeachFishing.ids) {
+        const button = action('stock', id, '', !bag[id] || school.length >= PeachPasture.capacity);
+        button.innerHTML =
+          icon(id) + '<span>' + goods[id].name + '<small>放养 · 有 ' + bag[id] + '</small></span>';
+        choices.append(button);
+      }
+      const feed = action(
+        'feed',
+        null,
+        hungry
+          ? '撒饲料 · ' + hungry + ' 尾'
+          : school.length === 0
+            ? '请先放鱼'
+            : school.every((f) => f.age === 2)
+              ? '可以收鱼了'
+              : '今天已喂过',
+        !hungry,
+      );
+      stock.append(choices, feed);
+      for (const [i, f] of school.entries()) {
+        const row = document.createElement('div');
+        row.className = 'goods nursery';
+        row.innerHTML =
+          icon(f.id) +
+          '<span>' +
+          goods[f.id].name +
+          '<small>' +
+          (f.age === 2 ? '繁育完成' : (f.fed === day ? '已喂' : '待喂') + ' · ' + f.age + '/2 天') +
+          '</small></span>';
+        row.append(action('net', i, f.age === 2 ? '收获 × 2' : '取回 × 1'));
+        stock.append(row);
+      }
+      if (!school.length) {
+        const empty = document.createElement('p');
+        empty.className = 'baitRule';
+        empty.textContent = '去农场木桥南边钓鱼，再从背包放入鱼塘。';
+        stock.append(empty);
+      }
+      receipt.textContent = '每天免费投喂 · 喂满两天，一尾变两尾';
+    }
+    function showMap() {
+      const here = area();
+      const places = {
+        ranch: [130, 40, '花铃牧场'],
+        farm: [130, 130, '自家农场'],
+        mine: [42, 64, '青灯矿洞'],
+        cottage: [79, 98, '农舍'],
+        pond: [130, 218, '荷风鱼塘'],
+        town: [249, 130, '溪桥镇'],
+        hall: [268, 42, '公所'],
+        bakery: [219, 86, '面包房'],
+        florist: [298, 86, '花舍'],
+      };
+      const panel = document.createElement('div');
+      panel.className = 'atlas';
+      panel.innerHTML =
+        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L298 86M249 130L268 42M249 130L219 86" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
+        Object.entries(places)
+          .map(
+            ([id, [x, y, label]]) =>
+              '<g transform="translate(' +
+              x +
+              ' ' +
+              y +
+              ')"><rect x="-37" y="-13" width="74" height="26" rx="7" fill="' +
+              (id === here ? '#a3402a' : '#fff2cd') +
+              '" stroke="#8d5a31"/><text y="5" text-anchor="middle" font-size="14" fill="' +
+              (id === here ? '#fff5dc' : '#59341f') +
+              '">' +
+              label +
+              '</text></g>',
+          )
+          .join('') +
+        '</svg>';
+      stock.append(panel);
+      const hints = {
+        farm: '农舍右侧向北去牧场，菜地右侧向南去鱼塘。',
+        pond: '西岸、南岸栈桥可养鱼。沿西岸向北回农场。',
+        ranch: '从左到右是鸡、牛、猪。在「经营」开棚，向南返回。',
+        town: '向左过桥回农场。',
+        mine: '沿铁轨向下回农场。',
+      };
+      receipt.textContent = hints[here] || '沿地毯向下出门。';
+    }
+    function showBait() {
+      const { coins } = wallet();
+      const info = document.createElement('p');
+      info.className = 'baitRule';
+      info.textContent = '今天的免费饵用完了。练竿后放生，照样记入图鉴。另买鱼饵只在钓到鱼时扣款。';
+      stock.append(info);
+      for (const action of ['release', 'paid']) {
+        const button = document.createElement('button');
+        button.disabled = action === 'paid' && coins < PeachFishing.fee;
+        button.textContent =
+          action === 'release' ? '免费练竿 · 放生' : '买饵留鱼 · ' + PeachFishing.fee + ' G';
+        button.onclick = () => {
+          if (!dialog.open || mode !== 'bait' || button.disabled) return;
+          close();
+          cast(action);
+        };
+        stock.append(button);
+      }
+      if (coins < PeachFishing.fee) receipt.textContent = '金币不足 · 午夜补充免费饵';
+    }
+    function draw(autoSelect = true) {
       const { bag, coins } = wallet();
       $('wallet').textContent = coins + ' G';
       stock.replaceChildren();
@@ -144,6 +820,20 @@ const PeachMarket = (() => {
       $('basket').hidden = true;
       receipt.textContent = '';
       if (mode === 'chat') return;
+      if (mode === 'order') return showOrder(person.merchant);
+      if (mode === 'notes' || mode === 'birds') return showNotes();
+      if (mode === 'fishbook') return showFish();
+      if (mode === 'minebook') return showMine();
+      if (mode === 'map') return showMap();
+      if (mode === 'estate') return showEstate();
+      if (mode === 'pond') return showPond();
+      if (mode === 'workshop') return showTool(true);
+      if (mode === 'bait') return showBait();
+      if (mode === 'journal') {
+        for (const shop of Object.keys(stores)) showOrder(shop);
+        receipt.textContent = '到店交付 · 午夜更新';
+        return;
+      }
       const list = mode === 'buy' ? store.stock : ids.filter((id) => bag[id] > 0);
       if (!list.length) {
         stock.textContent = '背包空空，去牧场收点萝卜吧。';
@@ -175,14 +865,30 @@ const PeachMarket = (() => {
     function page(value, greeting = false) {
       mode = value;
       dialog.dataset.page = mode;
-      $('choices').hidden = mode === 'bag';
-      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.page === mode));
+      $('choices').hidden = !store;
+      const notes = ['notes', 'birds', 'fishbook', 'minebook'].includes(mode);
+      $('bagTabs').hidden = !!store || ['map', 'pond', 'bait', 'workshop', 'estate'].includes(mode);
+      $('noteTabs').hidden = !notes;
+      $('backBag').hidden = mode !== 'estate';
+      $('backBag').onclick = () => page('bag');
+      if (!store && (mode === 'estate' || !$('bagTabs').hidden))
+        $('storeName').textContent = mode === 'estate' ? '农场经营' : '我的背包';
+      if (!store) $('changeLook').textContent = wallet().look === 'silver' ? '换草帽' : '换银发';
+      for (const tab of tabs) {
+        const key = tab.dataset.page;
+        tab.setAttribute(
+          'aria-pressed',
+          String(
+            key === 'notes' ? notes : key === 'birds' ? mode === 'notes' || mode === 'birds' : key === mode,
+          ),
+        );
+      }
       if (mode === 'chat') talk(greeting);
       else hush();
       draw();
       stock.scrollTop = 0;
     }
-    function open(who) {
+    function open(who, initialPage = 'bag') {
       if (dialog.open || !ready()) return;
       person = who;
       store = who ? stores[who.merchant] : null;
@@ -190,17 +896,37 @@ const PeachMarket = (() => {
       dialog.dataset.kind = person?.merchant ?? 'bag';
       $('clerk').textContent = store ? '店主 · ' + store.keeper : '桃溪牧语';
       $('storeName').textContent = store?.name ?? '我的背包';
-      page(store ? 'chat' : 'bag', true);
+      if (initialPage === 'pond' || initialPage === 'map') {
+        dialog.dataset.kind = 'stream';
+        $('clerk').textContent = initialPage === 'pond' ? '养鱼手账' : '红色是当前位置';
+        $('storeName').textContent = initialPage === 'pond' ? '荷风鱼塘' : '桃溪地图';
+      }
+      if (initialPage === 'workshop') {
+        dialog.dataset.kind = 'hall';
+        $('clerk').textContent = '溪桥公所';
+        $('storeName').textContent = '农具工坊';
+      }
+      if (initialPage === 'bait') {
+        dialog.dataset.kind = 'stream';
+        $('clerk').textContent = '桃溪 · 木桥南岸';
+        $('storeName').textContent = '溪边垂钓';
+      }
+      page(store ? 'chat' : initialPage, true);
       dialog.showModal();
       (store ? tabs[0] : $('leave')).focus({ preventScroll: true });
     }
     function toggleBag() {
       if (dialog.open) {
-        if (mode === 'bag') close();
+        if (!store) close();
         return;
       }
       open(null);
     }
+    $('changeLook').onclick = () => {
+      if (!dialog.open || store) return;
+      close();
+      changeLook();
+    };
     $('bag').onclick = toggleBag;
     $('leave').onclick = close;
     dialog.oncancel = (e) => {
@@ -238,9 +964,31 @@ const PeachMarket = (() => {
       person.wave = performance.now() / 1000;
       // Re-select explicitly so a double click cannot buy twice or sell the next stack.
       draw(false);
-      receipt.textContent = message + (saved ? '' : ' · 未存档');
+      receipt.textContent = saved ? message : '未能存档，交易已取消';
     };
-    return { isOpen: () => dialog.open, visit: open, toggleBag };
+    return {
+      isOpen: () => dialog.open,
+      visit: open,
+      toggleBag,
+      estate: (k = -1) => {
+        estateTab = k;
+        open(null, 'estate');
+      },
+      workshop: () => open(null, 'workshop'),
+      map: () => (dialog.open && mode === 'map' ? close() : open(null, 'map')),
+      pond: () => open(null, 'pond'),
+      chooseBait: () => open(null, 'bait'),
+    };
   }
-  return { create, inventory, quote, exchange };
+  return {
+    create,
+    inventory,
+    quote,
+    exchange,
+    orderFor,
+    deliver,
+    canQuote,
+    forgeCan,
+    nameOf: (id) => goods[id].name,
+  };
 })();

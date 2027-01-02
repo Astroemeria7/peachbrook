@@ -131,16 +131,21 @@
   box-shadow: none;
   padding: 2px;
 }
-#choices {
+#choices,
+#bagTabs {
   display: flex;
   gap: 8px;
   flex: none;
   margin: 2px 0;
 }
-#choices button {
+#market :is(#choices, #bagTabs) button {
   flex: 1;
+  padding-inline: 2px;
+  white-space: nowrap;
 }
 #choices button[aria-pressed='true'],
+#bagTabs button[aria-pressed='true'],
+#market .request button,
 #market #trade {
   background: linear-gradient(var(--accent), var(--deep));
   color: #fff4ce;
@@ -311,5 +316,497 @@ body:has(#market[open]) footer {
     min-height: 32px;
     padding-top: 4px;
     padding-bottom: 4px;
+  }
+}
+
+#market .request {
+  padding: 8px 4px 4px;
+}
+#market .request + .request {
+  border-top: 1px dashed #bb8654;
+}
+#market .request h3 {
+  font-size: 16px;
+  margin: 0;
+  color: var(--deep);
+}
+#market .request p {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 5px 0 10px;
+}
+#market .request button {
+  width: 100%;
+  margin-top: 10px;
+}
+#market .noteHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--deep);
+}
+#market .noteHeading span {
+  margin-left: auto;
+  font-size: 13px;
+}
+#market .bird canvas {
+  position: static;
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+#market .bird b {
+  margin-left: auto;
+  font-size: 13px;
+  color: #39745f;
+}
+#market .bird b.ready {
+  color: #9a4527;
+}
+#market .milestones {
+  white-space: pre-line;
+  font: 600 13px/1.65 system-ui;
+  color: #784228;
+  border-top: 1px dashed #c49660;
+  padding: 5px 2px 0;
+}
+@media (max-width: 360px) {
+  #market #bagTabs {
+    gap: 4px;
+  }
+}
+#market #noteTabs:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+  flex: none;
+}
+#market #noteTabs button {
+  flex: 1;
+  min-height: 32px;
+  padding: 3px;
+  font-size: 13px;
+  box-shadow: none;
+}
+#market #noteTabs button[aria-pressed='true'] {
+  background: #417669;
+  color: #fff7d2;
+  border-color: #1f5148;
+}
+#market .fishRow.mystery svg {
+  filter: brightness(0.3) sepia(1);
+  opacity: 0.55;
+}
+#market .fishRow strong {
+  font-size: 15px;
+  white-space: nowrap;
+}
+#market[data-kind='stream'] {
+  --deep: #154c4a;
+  --accent: #316c67;
+  margin: auto;
+}
+#market .baitRule {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 2px 5px;
+  color: #63391e;
+}
+#market[data-page='bait'] #stock button {
+  margin: 0 0 4px;
+}
+#market[data-page='bait'] #stock button:first-of-type {
+  background: var(--accent);
+  color: #fff5ce;
+}
+#market[data-kind='hall'] {
+  --accent: #3c6281;
+  --deep: #23394d;
+  margin: auto;
+}
+#market .toolCard p {
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+#market .toolCard strong {
+  font: 600 14px system-ui;
+  white-space: nowrap;
+}
+#market .toolCard button {
+  min-height: 42px;
+}
+#market .toolCard {
+  padding: 0 2px 5px;
+}
+#market .milestones + .toolCard {
+  margin-top: 5px;
+  padding-top: 10px;
+  border-top: 1px dashed #c49660;
+}
+@media (max-width: 370px) {
+  #market #noteTabs button {
+    font-size: 12px;
+    padding-inline: 0;
+  }
+  #market .goods {
+    gap: 7px;
+  }
+  #market .shopHead {
+    gap: 5px;
+  }
+  #market h2 {
+    letter-spacing: 0;
+  }
+  #market .toolCard p {
+    font-size: 13px;
+  }
+}
+#market .atlas svg {
+  display: block;
+  width: 100%;
+  max-height: 60dvh;
+}
+#market .stockFish {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+#market .stockFish button {
+  flex-direction: column;
+  line-height: 1.36;
+  padding: 5px 0;
+  letter-spacing: 0;
+}
+#market .stockFish button small {
+  display: block;
+  font-size: 12px;
+}
+#market button[data-task='feed'] {
+  background: linear-gradient(#417f6f, #1e5c58);
+  color: #fff9d9;
+  margin: 3px 0;
+}
+#market .nursery button {
+  margin-left: auto;
+  font-size: 13px;
+}
+#market .nursery {
+  padding: 5px 8px;
+}
+#market .bird small {
+  font-size: 12px;
+}
+#market[data-page='pond'] #receipt {
+  font-size: 13px;
+}
+@media (max-height: 475px) {
+  #market .stockFish button {
+    flex-direction: row;
+    gap: 5px;
+  }
+  #market .atlas svg {
+    max-height: 52dvh;
+  }
+}
+@media (max-width: 370px) {
+  #market .nursery button {
+    padding: 5px;
+    font-size: 12px;
+  }
+  #market .bird small {
+    font-size: 11px;
+  }
+}
+#market .fieldDrawing {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  padding: 7px;
+  border: 2px solid #825435;
+  border-radius: 7px;
+  background: #57734a;
+}
+#market .fieldDrawing i {
+  background: linear-gradient(150deg, #9db965, #799951);
+  height: clamp(11px, 2.6dvh, 22px);
+  border-radius: 3px;
+  box-shadow: inset 0 -3px #42260a38;
+}
+#market .fieldDrawing i.proposed {
+  background: #edbe53;
+  border: 1px solid #fff2b5;
+}
+#market .fieldDrawing i.tilled {
+  background: repeating-linear-gradient(0deg, #91512f 0 3px, #aa663d 3px 6px);
+  border: 1px solid #622f21;
+}
+@media (max-width: 420px) {
+  #market #bagTabs {
+    gap: 4px;
+  }
+  #market #bagTabs button {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  #market .ledger .contract {
+    font-size: 13px;
+  }
+}
+
+/* One set of tabs. Keep animal status separate from the purchase controls. */
+#market[data-page='estate'] {
+  width: min(640px, 94vw);
+  margin: auto;
+  padding: 0 20px 19px;
+  --accent: #527e60;
+  --deep: #274e43;
+}
+#market[data-page='estate'] .shopHead {
+  margin: 4px -16px 12px;
+  padding: 13px 16px;
+}
+#market[data-page='estate'] #clerk {
+  display: none;
+}
+#market #backBag {
+  background: none;
+  box-shadow: none;
+  border: none;
+  color: #ffedc4;
+  font-size: 14px;
+  min-height: 34px;
+  padding: 0 12px 0 0;
+  border-right: 1px solid #ffffff45;
+  border-radius: 0;
+}
+#market[data-page='estate'] #stock {
+  margin: 0;
+  gap: 18px;
+  padding: 3px;
+}
+#market .plotsMenu {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+#market .plotsMenu button {
+  padding: 4px;
+  min-height: 38px;
+  box-shadow: none;
+  border-color: #a06c3b80;
+}
+#market .plotsMenu button[aria-pressed='true'],
+#market .plans button.contract {
+  background: linear-gradient(#4d826b, #285949);
+  color: #fff8d4;
+  border-color: #235140;
+}
+#market .ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 24px;
+  background: #fff3d5;
+  border: 1px solid #c89c60;
+  border-radius: 10px;
+  padding: 20px;
+}
+#market .ledger section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+#market .ledger .plans {
+  border-left: 1px dashed #c0905c;
+  padding-left: 23px;
+}
+#market .ledger .noteHeading b {
+  font-size: 18px;
+}
+#market .ledger .noteHeading span {
+  font-size: 14px;
+  color: #755235;
+}
+#market .ledger .yieldRate,
+#market .penGuide,
+#market .ledgerLine,
+#market .fieldKey small {
+  font-size: 14px;
+  line-height: 1.65;
+  font-weight: 500;
+  color: #755235;
+  margin: 0;
+}
+#market .yieldRate {
+  margin-top: -4px;
+}
+#market .occupants {
+  display: grid;
+  gap: 7px;
+}
+#market .occupants div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  border-top: 1px solid #b58b583d;
+  padding: 5px 0 0;
+}
+#market .occupants small {
+  font-size: 13px;
+  color: #337356;
+}
+#market .occupants .vacant {
+  font-size: 13px;
+  color: #896742;
+  font-weight: 500;
+}
+#market .ledgerTitle,
+#market .fieldKey b {
+  font-size: 18px;
+  color: #255345;
+}
+#market .fieldKey p {
+  margin: 8px 0;
+}
+#market .plans button {
+  min-height: 48px;
+  letter-spacing: 0;
+  font-size: 15px;
+  padding: 9px 13px;
+}
+#market .plans button.contract:not([data-plan='confirm']) {
+  justify-content: space-between;
+  text-align: left;
+}
+#market .plans button.contract strong {
+  font:
+    bold 16px Georgia,
+    serif;
+  white-space: nowrap;
+  color: #ffe6a8;
+}
+#market .plans button.contract small {
+  display: block;
+  font-size: 12px;
+}
+#market .plans button.contract:disabled {
+  background: #e4dbbb;
+  color: #705237;
+  opacity: 1;
+  border-color: #c9af78;
+  box-shadow: none;
+}
+#market .plans button.contract:disabled strong {
+  color: #785531;
+}
+#market .plans button[data-plan='expand']:not(:disabled) {
+  background: #ffe2a5;
+  color: #704225;
+  border-color: #b67a40;
+}
+#market .plans button[data-plan='expand']:not(:disabled) strong {
+  color: #754126;
+}
+#market .ledger .fieldDrawing {
+  padding: 6px;
+  gap: 3px;
+}
+#market .ledger .fieldDrawing i {
+  height: clamp(13px, 2.2dvh, 19px);
+}
+@media (max-width: 579px) {
+  #market[data-page='estate'] {
+    padding: 0 11px 12px;
+    max-height: 95dvh;
+  }
+  #market[data-page='estate'] .shopHead {
+    gap: 6px;
+    margin: 4px -7px 7px;
+    padding: 9px;
+  }
+  #market[data-page='estate'] #stock {
+    gap: 10px;
+  }
+  #market[data-page='estate'] h2 {
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+  #market[data-page='estate'] #wallet {
+    font-size: 14px;
+    padding: 4px 6px;
+  }
+  #market #backBag {
+    font-size: 13px;
+    padding: 0 6px 0 0;
+  }
+  #market .plotsMenu {
+    gap: 5px;
+  }
+  #market .plotsMenu button {
+    font-size: 14px;
+  }
+  #market .ledger {
+    grid-template-columns: 1fr;
+    padding: 13px;
+    gap: 14px;
+  }
+  #market .ledger section {
+    gap: 9px;
+  }
+  #market .ledger .plans {
+    border-left: 0;
+    border-top: 1px dashed #c0905c;
+    padding: 13px 0 0;
+  }
+  #market .occupants {
+    gap: 3px;
+  }
+  #market .plans button {
+    min-height: 44px;
+  }
+  #market .fieldKey b {
+    display: none;
+  }
+  #market .fieldKey p {
+    margin: 0;
+  }
+}
+@media (min-width: 580px) and (max-height: 480px) {
+  #market[data-page='estate'] {
+    max-height: 96dvh;
+    padding-bottom: 8px;
+  }
+  #market[data-page='estate'] .shopHead {
+    margin-bottom: 6px;
+    padding-block: 5px;
+  }
+  #market[data-page='estate'] #stock {
+    gap: 7px;
+  }
+  #market .ledger {
+    padding: 9px 14px;
+    gap: 16px;
+  }
+  #market .ledger section {
+    gap: 6px;
+  }
+  #market .occupants {
+    gap: 0;
+  }
+  #market .occupants div {
+    min-height: 22px;
+    padding-top: 2px;
+  }
+  #market .plans button {
+    min-height: 38px;
+    padding-block: 5px;
+  }
+  #market .plotsMenu button {
+    min-height: 32px;
+  }
+  #market .ledger .fieldDrawing i {
+    height: 12px;
   }
 }
