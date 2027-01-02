@@ -885,3 +885,40 @@ body:has(#market[open]) footer {
   --accent: #9f4960;
   --deep: #66334c;
 }
+
+#market[data-kind='seedshop'] {
+  --accent: #587b3a;
+  --deep: #324e30;
+}
+#market[data-page='seeds'] {
+  --accent: #54763e;
+  --deep: #334e31;
+}
+#seedBag {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  font-size: 14px;
+  padding: 6px 10px;
+  color: #ffecb5;
+}
+#seedBag[hidden] {
+  display: none;
+}
+@media (max-width: 410px) {
+  #market .goods {
+    gap: 7px;
+    padding-inline: 6px;
+  }
+  #market .goods small {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  #market .goods strong {
+    font-size: 15px;
+  }
+  #market .goods svg {
+    width: 28px;
+    flex: none;
+  }
+}

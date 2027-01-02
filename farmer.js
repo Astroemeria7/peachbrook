@@ -208,10 +208,35 @@ function createFarmer(T, scene, aura) {
       d === 1 ? -0.82 : Math.PI + 0.82;
   }
   tube(pickaxe, brass, 0, 0, 0.586, 0.048, 0.079).rotation.x = Math.PI / 2;
-  ball(crop, 0xe95359, 0, -0.01, 0, 0.131, 0.135, 0.13);
-  ball(crop, cream, 0, -0.107, 0, 0.087, 0.078, 0.087);
+  const produce = {};
+  for (const id of ['turnip', 'carrot', 'tomato', 'corn', 'pumpkin']) produce[id] = group(crop);
+  const { turnip, carrot, tomato, corn, pumpkin } = produce;
+  ball(turnip, 0xe95359, 0, -0.01, 0, 0.131, 0.135, 0.13);
+  ball(turnip, cream, 0, -0.107, 0, 0.087, 0.078, 0.087);
   for (let i = -2; i <= 2; i++)
-    ball(crop, i % 2 ? 0x589833 : 0x7cba44, i * 0.06, 0.153, 0, 0.056, 0.125, 0.049).rotation.z = -i * 0.45;
+    ball(turnip, i % 2 ? 0x589833 : 0x7cba44, i * 0.06, 0.153, 0, 0.056, 0.125, 0.049).rotation.z = -i * 0.45;
+  mesh(carrot, new T.ConeGeometry(0.098, 0.37, 9), 0xf87a24, 0, -0.04, 0, 1, 1, 1).rotation.z = Math.PI;
+  ball(tomato, 0xf14521, 0, 0, 0, 0.16, 0.131, 0.154);
+  ball(corn, 0xffcb38, 0, 0.024, 0, 0.095, 0.226, 0.095);
+  for (let i = 0; i < 8; i++) {
+    const t = (i * Math.PI) / 4;
+    ball(
+      pumpkin,
+      i % 2 ? 0xff9d20 : 0xec7015,
+      0.115 * Math.cos(t),
+      0,
+      0.115 * Math.sin(t),
+      0.104,
+      0.158,
+      0.104,
+    );
+  }
+  tube(pumpkin, 0x628538, 0, 0.173, 0, 0.032, 0.109);
+  for (let i = -1; i <= 1; i++) {
+    ball(carrot, 0x72ae35, i * 0.044, 0.186, 0, 0.034, 0.087, 0.028).rotation.z = -i * 0.48;
+    ball(tomato, 0x609832, i * 0.05, 0.128, 0, 0.065, 0.026, 0.046).rotation.z = -i * 0.36;
+    if (i) ball(corn, 0x72aa37, i * 0.088, -0.075, 0, 0.052, 0.136, 0.052).rotation.z = -i * 0.38;
+  }
   // Rod shares the same pose root as the other tools. Its tip anchors the world-space line.
   const rod = group(body, 0.12, 0.65, 0.31);
   rod.visible = false;
@@ -239,7 +264,8 @@ function createFarmer(T, scene, aura) {
     fill.intensity = [0.61, 0.76, 0.87][m];
   };
   root.userData.busy = () => !!action;
-  root.userData.perform = (type, target, apply, streams = [0], copper = false) => {
+  root.userData.perform = (type, target, apply, streams = [0], copper = false, harvest = 'turnip') => {
+    if (type === 3) for (const [id, model] of Object.entries(produce)) model.visible = id === harvest;
     if (type === 1) {
       tank.material = copper ? copperFinish : mats.get(0x368590);
       lip.material = copper ? mats.get(brass) : mats.get(0x9dd5ce);

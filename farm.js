@@ -495,8 +495,16 @@ async function begin() {
   const plots = [],
     plant = props[5],
     sprout = props[3];
+  const { crops } = PeachMarket;
+  const starter = 9 * crops.turnip.cost;
+  const plantArt = {};
+  for (const id of Object.keys(crops))
+    if (id !== 'turnip') {
+      plantArt[id] = [0, 1, 2].map((stage) => cardMat(cropSprite(id, stage)));
+    }
   let day = 1,
-    coins = 0,
+    seed = null,
+    coins = starter,
     look = 'silver',
     deliveries = {},
     estate = PeachEstate.restore(null, day),
@@ -531,7 +539,7 @@ async function begin() {
     wet.scale.set(1.11, 1.18, 1);
     wet.position.set(x, 0.012, z);
     scene.add(m, wet);
-    const q = { m, wet, col, row, lot, index: plots.length, state: 0, open: false };
+    const q = { m, wet, col, row, lot, index: plots.length, state: 0, crop: null, days: 0, open: false };
     plots.push(q);
     rows[row][col] = q;
   }
@@ -540,11 +548,21 @@ async function begin() {
   for (let j = 0; j < 6; j++) addPlot(0, j);
   function restorePlants(saved) {
     const overflow = [];
+    // p/extraPlots keep the original empty/dry/wet/ripe states. Saves without
+    // crop metadata predate seeds and contained only turnips.
+    function restorePlot(q, index, state) {
+      const data = saved.plants?.[index];
+      q.state = state;
+      q.crop = typeof data?.[0] === 'string' && Object.hasOwn(crops, data[0]) ? data[0] : 'turnip';
+      const cycle = crops[q.crop].days;
+      q.days =
+        state === 3 ? cycle : Number.isInteger(data?.[1]) ? Math.max(0, Math.min(cycle - 1, data[1])) : 0;
+    }
     for (const q of plots) {
       const i = q.index;
       const v = i < 20 ? saved.p[i] : saved.extraPlots?.[i - 20];
       if (!Number.isInteger(v) || v < 1 || v > 3) continue;
-      if (estate.lots.includes(q.lot)) q.state = v;
+      if (estate.lots.includes(q.lot)) restorePlot(q, i, v);
       else if (!Array.isArray(saved.estate?.lots)) overflow.push([q, v]);
     }
     // When a former rectangle straddles a new grass path, move only the
@@ -553,7 +571,7 @@ async function begin() {
       const free = plots.filter((q) => !q.state && estate.lots.includes(q.lot));
       const dist = (q) => Math.hypot(q.col - old.col, q.row - old.row);
       const nearest = free.sort((a, b) => dist(a) - dist(b))[0];
-      if (nearest) nearest.state = stage;
+      if (nearest) restorePlot(nearest, old.index, stage);
     }
   }
   // Hint at vacant land with short-mown grass. The grassy paths stay unpainted.
@@ -636,7 +654,8 @@ async function begin() {
       if (Number.isSafeInteger(s.day) && s.day > 0) day = s.day;
       for (const shop of PeachMarket.shopIds) if (s.deliveries?.[shop] === day) deliveries[shop] = day;
       if (Number.isFinite(s.minutes) && s.minutes >= 0 && s.minutes < 1440) minutes = s.minutes;
-      if (Number.isSafeInteger(s.coins) && s.coins >= 0) coins = s.coins;
+      coins = Number.isSafeInteger(s.coins) && s.coins >= 0 ? s.coins : 0;
+      if (typeof s.seed === 'string' && Object.hasOwn(crops, s.seed)) seed = s.seed;
       look = s.look === 'straw' ? 'straw' : 'silver';
       bag = PeachMarket.inventory(s.bag);
       estate = PeachEstate.restore(s, day);
@@ -692,6 +711,8 @@ async function begin() {
           fish: next.fish ?? fish,
           yard: next.yard ?? yard,
           ore,
+          seed: next.seed ?? seed,
+          plants: plots.map((q) => (q.state ? [q.crop, q.days] : null)),
           p: plots.slice(0, 20).map((q) => q.state),
           extraPlots: plots.slice(20).map((q) => q.state),
         }),
@@ -704,12 +725,26 @@ async function begin() {
   function updatePlants() {
     for (let q of plots) {
       q.wet.visible = q.state === 2;
-      let s = q.state,
-        a = [0, 0.35, 0.64, 0.87][s];
+      const s = q.state;
       q.m.visible = !!s;
-      q.m.material = s === 3 ? plant : s === 2 ? props[4] : sprout;
+      if (!s) {
+        q.m.position.y = 0;
+        continue;
+      }
+      const mature = s === 3,
+        progress = q.days / crops[q.crop].days;
+      let a;
+      if (q.crop === 'turnip') {
+        a = [0, 0.35, 0.64, 0.87][s];
+        q.m.material = mature ? plant : s === 2 ? props[4] : sprout;
+      } else {
+        const stage = mature ? 2 : progress >= 0.49 ? 1 : 0;
+        const size = q.crop === 'corn' ? 1.14 : q.crop === 'pumpkin' ? 1.05 : 0.95;
+        a = size * (mature ? 1 : 0.48 + progress * 0.52 + (s === 2 ? 0.045 : 0));
+        q.m.material = plantArt[q.crop][stage];
+      }
       q.m.scale.set(a, a * 0.89, 1);
-      q.m.position.y = 0.016 + a * (s === 3 ? 0.302 : 0.395);
+      q.m.position.y = 0.016 + a * (q.crop === 'turnip' ? (mature ? 0.302 : 0.395) : 0.432);
     }
   }
   revealLand();
@@ -1108,14 +1143,15 @@ void main(){
       let grown = 0;
       for (const plot of plots)
         if (plot.state === 2) {
-          plot.state = 3;
-          grown++;
+          plot.days++;
+          plot.state = plot.days >= crops[plot.crop].days ? 3 : 1;
+          if (plot.state === 3) grown++;
         }
       updatePlants();
       save();
       const harvest = [
         born.length && born.join('、') + '出生啦',
-        grown && '萝卜熟了 ×' + grown,
+        grown && '作物成熟 ×' + grown,
         laid && '鸡蛋 ×' + laid,
       ].filter(Boolean);
       say('春 ' + day + ' 日' + (harvest.length ? ' · ' + harvest.join(' · ') : ''));
@@ -1237,7 +1273,13 @@ void main(){
       $('msg').style.opacity = '0';
     },
     occupied: (id) => active.occupied?.(id, p.x, p.z),
-    wallet: () => ({ coins, bag, day, deliveries, look, flock, fish, ore, tools, yard, estate }),
+    chooseSeed(id) {
+      if (!Object.hasOwn(crops, id) || !bag[id + 'Seed']) return false;
+      if (!persist({ coins, bag, tools, deliveries, seed: id })) return false;
+      seed = id;
+      return true;
+    },
+    wallet: () => ({ coins, bag, seed, day, deliveries, look, flock, fish, ore, tools, yard, estate }),
     area: () =>
       active === farm ? (p.z < -10 ? 'ranch' : 'farm') : roomIds.find((id) => scenes[id].cached === active),
     feedPond() {
@@ -1254,8 +1296,14 @@ void main(){
       say(label + (save() ? '' : ' · 未存档'));
     },
     commit(next) {
+      // Equip the first bag bought when no usable seed is selected.
+      if (next.bag && !bag[seed + 'Seed']) {
+        const bought = Object.keys(crops).find((id) => next.bag[id + 'Seed'] > bag[id + 'Seed']);
+        if (bought) next = { ...next, seed: bought };
+      }
       // Persist the complete transaction before changing live inventory or HUD.
       if (!persist(next)) return false;
+      seed = next.seed ?? seed;
       const expanded = next.estate && estate.field !== next.estate.field;
       if (next.estate && next.estate.house !== estate.house) {
         scenes.cottage.cached?.decorate(next.estate.house);
@@ -1295,8 +1343,16 @@ void main(){
     }
     if (!q.open) return market.estate(-1, q.lot);
     const stage = q.state;
-    if (stage === 2) return say('已浇水');
-    if (stage === 3 && !Number.isSafeInteger(bag.turnip + 1)) return say('背包已满');
+    if (stage === 0 && !bag[seed + 'Seed']) return market.seeds();
+    const id = stage === 0 ? seed : q.crop;
+    const c = crops[id];
+    if (stage === 2)
+      return say(
+        c.name +
+          ' · 已浇水 · ' +
+          (q.days + 1 === c.days ? '明天成熟' : '还需浇 ' + (c.days - q.days - 1) + ' 天'),
+      );
+    if (stage === 3 && !Number.isSafeInteger(bag[id] + 1)) return say('背包已满');
     const targets = [q];
     if (stage === 1 && tools.wide) {
       for (const side of [-1, 1]) {
@@ -1305,23 +1361,39 @@ void main(){
       }
     }
     const streams = targets.map((o) => o.m.position.x - q.m.position.x);
-    hero.userData.perform(stage, q.m.position, updatePlants, streams, !!tools.canDay);
+    const before = targets.map(({ state, crop, days }) => ({ state, crop, days }));
+    const item = stage === 0 ? id + 'Seed' : id,
+      previous = bag[item];
     let result;
     if (stage === 3) {
-      bag.turnip++;
-      q.state = 0;
-      result = '萝卜　+1';
+      bag[id]++;
+      Object.assign(q, { state: 0, crop: null, days: 0 });
+      result = c.name + ' +1';
+    } else if (stage === 0) {
+      bag[item]--;
+      Object.assign(q, { state: 1, crop: id, days: 0 });
+      result = c.name + ' · 已播种';
     } else {
-      for (const plot of targets) plot.state++;
-      result = stage === 0 ? '已播种' : targets.length === 1 ? '已浇水' : '已浇水 ×' + targets.length;
+      for (const plot of targets) plot.state = 2;
+      result =
+        targets.length === 1
+          ? c.name + ' · 已浇水 ' + (q.days + 1) + '/' + c.days
+          : '已浇水 ×' + targets.length;
     }
-    const text = result + (save() ? '' : ' · 未存档');
-    if (stage === 3) setTimeout(() => say(text), 520);
-    else say(text);
+    if (!save()) {
+      bag[item] = previous;
+      targets.forEach((plot, i) => Object.assign(plot, before[i]));
+      return say('未能存档，操作已取消');
+    }
+    hero.userData.perform(stage, q.m.position, updatePlants, streams, !!tools.canDay, id);
+    if (stage === 3) setTimeout(() => say(result), 520);
+    else say(result);
     refreshTime();
   }
   $('act').onclick = act;
 
+  const seedBag = $('seedBag');
+  seedBag.onclick = () => market.seeds();
   $('help').onclick = () => market.map();
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1352,6 +1424,7 @@ void main(){
       return;
     }
     keys.add(e.code);
+    if (e.code === 'KeyQ' && active === farm) return market.seeds();
     if (e.code === 'KeyF') $('fps').hidden = !$('fps').hidden;
 
     if (e.code === 'KeyE' || e.code === 'Space') act();
@@ -1433,7 +1506,13 @@ void main(){
     return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
   }
   function titleFor(obj) {
-    return obj.label ?? (obj.m ? (obj.open ? verbs[obj.state] : '查看田地') : '抚摸');
+    if (!obj.m) return obj.label ?? '抚摸';
+    if (!obj.open) return '查看田地';
+    if (!obj.state) return bag[seed + 'Seed'] ? '播种' : '选种';
+    const c = crops[obj.crop];
+    return obj.state === 2
+      ? c.name + ' · ' + (obj.days + 1) + '/' + c.days
+      : verbs[obj.state] + ' · ' + c.name;
   }
   function use(obj) {
     if (market.isOpen() || !obj || crossing || hero.userData.busy()) return;
@@ -1844,7 +1923,7 @@ void main(){
         box: [9.36, -0.1, 1.58, 2.45, 1.16],
         label: '进镇',
         to: 'town',
-        arrival: [-25.48, 0, 1],
+        arrival: [-35.48, 0, 1],
         preload: 6.1,
       },
     ],
@@ -1870,7 +1949,7 @@ void main(){
   const cacheSeconds = 20;
   const interior = (suffix) => import('./cottage.js?v=10' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=6' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=7' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
   const valley = (suffix) => import('./valley.js?v=7' + suffix);
@@ -1885,7 +1964,8 @@ void main(){
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=5' + suffix), parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=6' + suffix), parent: 'farm' },
+    seedshop: { load: shop, parent: 'town' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },
@@ -2269,6 +2349,13 @@ void main(){
     camera.updateMatrixWorld();
     positionBubble();
     hover();
+    const inGarden = active === farm && p.z > 1 && p.x < 1.65 && !fishing.active;
+    if (seedBag.hidden === inGarden) seedBag.hidden = !inGarden;
+    if (inGarden) {
+      const amount = bag[seed + 'Seed'];
+      const text = amount ? crops[seed].name + ' × ' + amount + ' ▾' : '种子袋 ▾';
+      if (seedBag.textContent !== text) seedBag.textContent = text;
+    }
     const label = door?.label ?? near?.label ?? action;
     if ($('verb').textContent !== label) $('verb').textContent = label;
     const passingNow = door && !locked(door) && running && passing(door, x, z);

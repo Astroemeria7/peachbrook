@@ -321,3 +321,160 @@ function lace() {
     }
   });
 }
+
+// Crop cards use a 48-pixel grid. Draw once per variety and phase, sharing
+// the same textures across the field. The base is always at the soil line.
+function cropSprite(id, stage) {
+  return paint(48, 48, (ctx, B, O, P) => {
+    const ripe = stage === 2,
+      young = !stage;
+    const ink = '#334322',
+      dark = '#436521',
+      mid = '#70a12e',
+      high = '#b1ce40',
+      sun = '#dae977';
+    function leaf(x, y, dx, dy, w) {
+      const a = x + dx,
+        b = y + dy,
+        n = w / Math.hypot(dx, dy),
+        u = -dy * n,
+        v = dx * n;
+      for (const [f, color] of [
+        [1, ink],
+        [0.84, dy < 0 ? mid : dark],
+      ]) {
+        P(
+          [
+            x,
+            y,
+            x + dx * 0.33 + u * f,
+            y + dy * 0.33 + v * f,
+            x + dx * 0.74 + u * f * 0.82,
+            y + dy * 0.74 + v * f * 0.82,
+            a,
+            b,
+            x + dx * 0.68 - u * f * 0.63,
+            y + dy * 0.68 - v * f * 0.63,
+            x + dx * 0.25 - u * f,
+            y + dy * 0.25 - v * f,
+          ],
+          color,
+        );
+      }
+      P([x, y, x + dx * 0.5 - u * 0.6, y + dy * 0.5 - v * 0.6, a, b], dy < 0 ? high : mid);
+      B(a - dx * 0.3, b - dy * 0.3, 2, 1, sun);
+    }
+    function fruit(x, y, w, h, shadow, body, light) {
+      O(x, y, w + 0.7, h + 0.8, shadow);
+      O(x, y - 1, w, h - 1, body);
+      O(x - 1, y - 2, w * 0.73, h * 0.56, light);
+      B(x - w * 0.5, y - h * 0.64, 2, 1, '#fff2ac');
+    }
+    const stem = (x, y, h) => {
+      B(x - 1, y, 3, h, ink);
+      B(x - 1, y, 1, h, high);
+    };
+    if (id === 'corn') {
+      stem(24, 6, 39);
+      for (let i = 0; i < 6; i++) {
+        const s = i % 2 ? 1 : -1,
+          y = 44 - i * 5;
+        leaf(24, y, s * (19 - i), -14, 4);
+        P([24 + s * (19 - i), y - 14, 24 + s * (15 - i), y - 14, 24 + s * (21 - i), y - 6], mid);
+      }
+      if (!young) {
+        for (let j = -1; j < 2; j++)
+          P(
+            [24, 13, 23 + j * 6, 2 + Math.abs(j) * 2, 25 + j * 6, 3 + Math.abs(j) * 2],
+            ripe ? '#f7ca48' : high,
+          );
+        for (const s of [-1, 1]) {
+          const x = 24 + s * 7,
+            y = 24 + s * 4;
+          fruit(x, y, 4, 9, '#805022', ripe ? '#f3a722' : mid, ripe ? '#ffdf48' : high);
+          for (let i = 0; i < 5; i++) B(x - 2, y - 6 + i * 2, 3, 1, ripe ? '#fff59b' : sun);
+          leaf(x - s * 2, y + 9, s * 8, -12, 3);
+        }
+      }
+    } else if (id === 'tomato') {
+      B(22, 4, 3, 40, '#70422a');
+      B(22, 5, 1, 39, '#dda85f');
+      for (let j = 0; j < 5; j++) {
+        const y = 39 - 6 * j,
+          s = j % 2 ? 1 : -1;
+        leaf(24, y, s * 18, -9, 7);
+        leaf(24, y, -s * 14, -6, 6);
+        leaf(24, y, s * 7, -13, 5);
+      }
+      if (!young)
+        for (const [x, y] of [
+          [27, 15],
+          [13, 24],
+          [36, 27],
+          [22, 35],
+        ]) {
+          fruit(x, y, 5.6, 5.4, '#782819', ripe ? '#d93123' : '#a5b333', ripe ? '#ff6241' : '#dbe363');
+          P(
+            [
+              x - 5,
+              y - 5,
+              x - 1,
+              y - 6,
+              x,
+              y - 9,
+              x + 2,
+              y - 6,
+              x + 5,
+              y - 5,
+              x + 1,
+              y - 4,
+              x - 1,
+              y - 2,
+              x - 1,
+              y - 5,
+            ],
+            dark,
+          );
+        }
+    } else if (id === 'carrot') {
+      if (!young) {
+        P([14, 29, 17, 22, 30, 22, 34, 29, 27, 43, 23, 46, 17, 39], '#8d381b');
+        P([15, 29, 19, 23, 30, 24, 32, 29, 24, 44, 19, 39], '#ee6a1c');
+        P([16, 29, 21, 24, 27, 26, 23, 41, 19, 37], '#ffad35');
+        B(17, 32, 5, 1, '#ffe06c');
+        B(25, 35, 5, 2, '#bc4817');
+      }
+      for (let i = -2; i <= 2; i++) {
+        const y = young ? 44 : 27;
+        leaf(24, y, i * 9, Math.abs(i) * 5 - 23, 4);
+        for (let j = 1; j <= 3; j++)
+          leaf(24 + i * j * 2, y - j * (5 - Math.abs(i)), i * 3 + (j % 2 ? 4 : -4), -6, 2.6);
+      }
+    } else {
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5;
+        leaf(24, 27, 21 * Math.sin(a), 17 * Math.cos(a), 9);
+      }
+      if (!young) {
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < 5; i++)
+            O(24 + s * 14 + 3 * cos(i * 1.257), 19 + 3 * sin(i * 1.257), 2, 2, '#ffca38');
+          O(24 + s * 14, 19, 2, 2, '#ea8219');
+        }
+        for (const j of [-2, 2, -1, 1, 0]) {
+          fruit(
+            24 + j * 5,
+            33,
+            6,
+            10 - Math.abs(j),
+            '#784518',
+            ripe ? '#de6411' : dark,
+            ripe ? '#ffae1f' : mid,
+          );
+        }
+        B(23, 18, 4, 7, ink);
+        B(23, 18, 2, 6, high);
+      }
+    }
+  });
+}

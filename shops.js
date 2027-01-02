@@ -56,12 +56,13 @@ export async function furnishShop(k) {
     berry = 0xcb3636,
     milk = 0xfff0cf;
   const bakery = id === 'bakery',
+    seed = id === 'seedshop',
     flower = id === 'florist',
     tea = id === 'teahouse',
     woodshop = id === 'woodshop',
-    accent = bakery ? clay : flower ? jade : navy;
+    accent = seed ? 0x6c823d : bakery ? clay : flower ? jade : navy;
   const room = {
-    name: woodshop ? '木工坊' : tea ? '茶屋' : bakery ? '面包房' : flower ? '花舍' : '公所',
+    name: seed ? '种子店' : woodshop ? '木工坊' : tea ? '茶屋' : bakery ? '面包房' : flower ? '花舍' : '公所',
     help: '沿红毯出门',
     objects: [],
     focus: [0, 2, -2, 0xffb05f, 6],
@@ -120,6 +121,89 @@ export async function furnishShop(k) {
     block(s * 1.62, 3.64, 0.5, 0.52);
   }
   await pause();
+  if (seed) {
+    room.focus = [-2.7, 1.97, -1.12, 0xffdc86, 6.35];
+    const colors = [0xbe4951, 0xec7c20, 0xbf3529, 0xffc84c, 0xda761f];
+    // Seed packets sorted by colour on two wall shelves.
+    for (const side of [-1, 1]) {
+      const x = side * 5.31;
+      rack(x);
+      for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 5; i++) {
+          const a = x + (i - 2) * 0.456,
+            b = [1.175, 1.87, 2.61][j];
+          box(cream, a, b, -3.42, 0.39, 0.52, 0.23);
+          box(accent, a, b + 0.19, -3.287, 0.39, 0.083, 0.048);
+          ball(colors[(i + j) % 5], a, b - 0.046, -3.286, 0.217, 0.22, 0.05);
+          box(leaf, a + 0.05, b + 0.069, -3.263, 0.14, 0.064, 0.025, 0, 0, 0.38);
+        }
+    }
+    await pause();
+    // Low counter on the left keeps the entry and central aisle open.
+    stand(-3.39, -0.37, 4.65, 1.1);
+    apron(-3.39, -0.37, 4.66, 0.92, 1.22);
+    book(-2.23, 0.96, -0.38);
+    vase(-5.29, 0.95, -0.44, 0.79, clay);
+    for (let j = 0; j < 3; j++) {
+      const x = -4.59 + j * 0.39;
+      cyl(cream, x, 1.117, -0.31, 0.3, 0.347);
+      cyl(colors[j], x, 1.215, -0.31, 0.32, 0.162);
+      cyl(beam, x, 1.326, -0.31, 0.335, 0.079);
+    }
+    // Nursery table and open grain sacks.
+    stand(4.28, -0.06, 3.42, 1.72, 0.63);
+    for (let j = 0; j < 3; j++) {
+      const z = -0.65 + j * 0.57;
+      box(wood, 4.28, 0.774, z, 3.27, 0.2, 0.5);
+      box(beam, 4.28, 0.88, z, 3.13, 0.03, 0.42);
+      for (let i = 0; i < 6; i++) {
+        const x = 3 + i * 0.52;
+        for (const d of [-1, 1])
+          add(
+            sphere,
+            d > 0 ? 0x8fc442 : leaf,
+            x + d * 0.091,
+            1.01 + 0.086 * (2 - j),
+            z,
+            0.182,
+            0.41 - j * 0.05,
+            0.195,
+            0,
+            0,
+            -d * 0.7,
+          );
+      }
+    }
+    inspect(4.28, -0.06, 3.47, 1.75, 1.42, '看幼苗', '土摸起来干了，就该浇水啦。每天浇一次就够了。');
+    for (let i = 0; i < 3; i++) {
+      const x = 4.32 + i * 0.8,
+        z = 2.74 - 0.17 * (i % 2);
+      shadow(x, z, 1.52, 1.27);
+      ball(0xc69657, x, 0.47, z, 0.87, 1.02, 0.83);
+      cyl(cream, x, 0.84, z, 0.692, 0.158);
+      ball(0xe6ac4b, x, 0.926, z, 0.633, 0.23, 0.631);
+      for (let j = 0; j < 9; j++)
+        ball(j % 2 ? cream : honey, x + 0.21 * cos(j * 2.4), 1, z + 0.21 * sin(j * 2.4), 0.083, 0.079, 0.082);
+    }
+    block(5.12, 2.69, 2.46, 1.13);
+    inspect(5.12, 2.69, 2.46, 1.13, 1.09, '看谷袋', '粒粒饱满，带着晒过太阳的香气。');
+    for (let i = 0; i < 3; i++) {
+      const x = -5.58 + i * 0.74;
+      for (let j = -2; j <= 2; j++)
+        ball(j % 2 ? 0xe57916 : 0xffa123, x + 0.111 * j, 0.32, 2.66, 0.31, 0.62 - 0.04 * Math.abs(j), 0.73);
+      cyl(leaf, x, 0.67, 2.66, 0.086, 0.16);
+    }
+    block(-4.84, 2.66, 2.21, 0.79);
+    for (const side of [-1, 1]) {
+      for (let i = -2; i <= 2; i++) {
+        const x = side * 2.6 + i * 0.108;
+        cyl(0xd99b41, x, 2.86, -3.76, 0.046, 0.99, -i * 0.167);
+        ball(0xffc649, x + i * 0.075, 2.32, -3.76, 0.154, 0.47, 0.155);
+      }
+      box(berry, side * 2.6, 2.99, -3.67, 0.54, 0.083, 0.12);
+    }
+    addKeeper(k, room, -3.23, -1.85, [-3.39, -0.37, 4.8, 1.26, 1.55]);
+  }
   if (bakery) {
     // A brick arch, thick stone sill and glowing oven mouth.
     const loaves = [0xe6993e, 0xc76b29, 0xf0b956],
@@ -724,7 +808,7 @@ export async function furnishShop(k) {
         }
       }),
     );
-    inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '往西找木工坊和面包房，往东是花舍和茶屋。');
+    inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '往西有木工坊、面包房和种子店，往东是花舍和茶屋。');
     inspect(4.81, -1.09, 2.72, 0.42, 2.14, '读公告', '今日集市 · 喷泉广场');
   }
   if (flower) addKeeper(k, room, 3.61, -2.035, [4.18, -0.53, 3.97, 1.38, 1.86]);
@@ -734,6 +818,7 @@ export async function furnishShop(k) {
 // A single instanced draw for a shopkeeper. Hands, face and accessories move with the greeting.
 function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, counter) {
   const baker = id === 'bakery',
+    seeds = id === 'seedshop',
     carpenter = id === 'woodshop',
     host = id === 'teahouse',
     scale = 1.15;
@@ -749,7 +834,7 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
   const pivot = new T.Object3D(),
     tint = new T.Color();
   const hair = carpenter ? 0x98816b : host ? 0x31202e : baker ? 0x8b4123 : 0x532f31,
-    cloth = carpenter ? 0x35567d : host ? 0xa24061 : baker ? 0xb13e2c : 0x267d73,
+    cloth = seeds ? 0x648738 : carpenter ? 0x35567d : host ? 0xa24061 : baker ? 0xb13e2c : 0x267d73,
     skin = 0xffbe89,
     ivory = 0xfff1ce;
   const { sin, cos } = Math;
@@ -808,7 +893,13 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
     }
     piece(0x762b27, 0, y - 0.083, 0.397, 0.085, 0.026 + 0.039 * greet, 0.026);
     piece(hair, -0.031, y + 0.284, 0.276, 0.474, 0.201, 0.251, 0.206);
-    if (carpenter) {
+    if (seeds) {
+      piece(0xc38936, 0, y + 0.324, 0, 0.997, 0.093, 0.96);
+      piece(0xf6cc75, 0, y + 0.415, 0, 0.74, 0.326, 0.73);
+      piece(0x799642, 0, y + 0.395, 0, 0.784, 0.129, 0.766);
+      piece(0xfed150, 0.281, y + 0.409, 0.275, 0.16, 0.175, 0.159);
+      piece(0xc76529, 0, y - 0.484, 0.26, 0.296, 0.21, 0.068);
+    } else if (carpenter) {
       piece(0x294568, 0, y + 0.369, 0, 0.88, 0.34, 0.79);
       piece(0x41648a, 0, y + 0.284, 0.286, 0.901, 0.082, 0.43);
       piece(0xb1a28d, 0, y - 0.199, 0.28, 0.51, 0.261, 0.236);

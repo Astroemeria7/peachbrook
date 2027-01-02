@@ -1,11 +1,19 @@
 // Shop prices are in whole G. Inventory keys remain stable across save versions.
 const PeachMarket = (() => {
+  // One seed per plot. Each watered midnight contributes one growing day.
+  const crops = {
+    turnip: { name: '萝卜', days: 1, cost: 4, sell: 10 },
+    carrot: { name: '胡萝卜', days: 2, cost: 8, sell: 22 },
+    tomato: { name: '番茄', days: 3, cost: 14, sell: 38 },
+    corn: { name: '玉米', days: 4, cost: 22, sell: 58 },
+    pumpkin: { name: '南瓜', days: 5, cost: 32, sell: 82 },
+  };
+  const seeds = Object.keys(crops).map((id) => id + 'Seed');
   const goods = {
     cup: { name: '榉木杯', buy: 16, sell: 9 },
     duck: { name: '木雕小鸭', buy: 28, sell: 17 },
     tea: { name: '桂花茶', buy: 9, sell: 5 },
     cake: { name: '红豆团子', buy: 15, sell: 9 },
-    turnip: { name: '萝卜', sell: 10 },
     egg: { name: '鸡蛋', sell: 12 },
     milk: { name: '鲜奶', sell: 16 },
     truffle: { name: '松露', sell: 24 },
@@ -20,7 +28,29 @@ const PeachMarket = (() => {
     rose: { name: '粉蔷薇', buy: 14, sell: 8 },
     hyacinth: { name: '风信子', buy: 18, sell: 11 },
   };
+  for (const [id, c] of Object.entries(crops)) {
+    goods[id] = { name: c.name, sell: c.sell };
+    goods[id + 'Seed'] = { name: c.name + '种子', crop: id, buy: c.cost, sell: c.cost / 2 };
+  }
   const stores = {
+    seedshop: {
+      name: '谷雨种子店',
+      keeper: '阿禾',
+      stock: seeds,
+      hello: '一粒种一格。头一回下田？九粒萝卜正好种满一块。',
+      lines: [
+        '每天浇一次水，过了午夜才会长。忘浇一天也没关系。',
+        '买好种子，到田边点种子袋就能换种。',
+        '长得慢的南瓜最值钱，赶着用钱就种萝卜。',
+      ],
+      orders: [
+        ['carrot', 2, 56, '胡萝卜脆片', '想烤些脆片，招待来挑种子的客人。'],
+        ['tomato', 2, 94, '番茄留种', '挑两颗红透的番茄，留作来年的种子。'],
+        ['corn', 1, 72, '甜玉米试吃', '玉米蒸熟了，香气能飘到桥那边。'],
+        ['pumpkin', 1, 102, '金秋样品', '想在窗台上摆一颗金灿灿的南瓜。'],
+        ['turnip', 3, 38, '清脆小菜', '清早拔的萝卜，最适合腌小菜。'],
+      ],
+    },
     bakery: {
       name: '麦香面包房',
       keeper: '麦穗',
@@ -228,6 +258,19 @@ const PeachMarket = (() => {
     '#6a9e8f',
     '<path d="M9 16L20 14" stroke="#f44d61" stroke-width="2"/><path d="M12 13h1M16 11h1M16 17h1" stroke-width="1.7"/>',
   );
+  drawings.carrot =
+    '<path fill="#70aa38" d="M18 10Q11 0 19 2L21 8Q24 -2 28 4L24 9Q33 6 30 13L21 15Z"/><path fill="#fa8c25" d="M3 29Q9 4 17 8Q27 10 24 18Q17 25 3 29Z"/><path stroke="#ba5119" d="M11 12l4 4m3 4l2 1M7 21l3 2"/>';
+  drawings.tomato =
+    '<path fill="#e94e32" d="M16 8C32 3 36 29 16 29C-3 29 -1 4 16 8Z"/><path fill="#6b9b35" d="M15 6L16 2L19 2L18 7L26 8L20 10L21 14L15 11L9 14L12 9L6 7Z"/><path stroke="#ffbb86" stroke-width="3" d="M7 17L8 15"/>';
+  drawings.corn =
+    '<path fill="#ffcd46" d="M8 26C3 17 17 -3 24 3Q32 10 15 28Z"/><path fill="none" stroke="#d27a28" d="M15 9L25 15M12 14L20 19M22 6L12 21"/><path fill="#86b945" d="M8 30L2 13Q10 15 10 24Q15 15 29 15L14 29Z"/>';
+  drawings.pumpkin =
+    '<path fill="#658a39" d="M14 12L13 3L18 2L17 12Z"/><ellipse fill="#e37b1e" cx="16" cy="18" rx="14" ry="10"/><ellipse fill="#fb9127" cx="16" cy="18" rx="10" ry="10"/><ellipse fill="#ffb633" cx="16" cy="18" rx="5" ry="10"/>';
+  for (const id of seeds)
+    drawings[id] =
+      '<path fill="#e6bf7b" d="M4 2H28V30H4Z"/><path fill="#fff0c3" d="M5 7H27V26H5Z"/><path fill="#699253" d="M4 2H28V6H4Z"/><g transform="translate(6 6) scale(.64)">' +
+      drawings[goods[id].crop] +
+      '</g>';
   const icon = (id) =>
     '<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" stroke="#6a3921" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.25">' +
     drawings[id] +
@@ -239,6 +282,7 @@ const PeachMarket = (() => {
     lock,
     wallet,
     commit,
+    chooseSeed,
     changeLook,
     portraits,
     cast,
@@ -284,7 +328,11 @@ const PeachMarket = (() => {
     function select(id) {
       chosen = id;
       for (const row of stock.children) row.setAttribute('aria-pressed', String(row.dataset.item === id));
-      receipt.textContent = '';
+      const c = crops[goods[id].crop];
+      receipt.textContent =
+        c && mode === 'buy'
+          ? '每格净赚 ' + (c.sell - c.cost) + ' G · 日均 ' + (c.sell - c.cost) / c.days + ' G'
+          : '';
       $('basket').hidden = false;
       amount(1);
     }
@@ -927,6 +975,7 @@ const PeachMarket = (() => {
         pond: [130, 218, '荷风鱼塘'],
         town: [249, 130, '溪桥镇'],
         hall: [249, 91, '公所'],
+        seedshop: [132, 25, '种子店'],
         bakery: [215, 25, '面包房'],
         woodshop: [228, 58, '木工坊'],
         florist: [266, 166, '花舍'],
@@ -935,7 +984,7 @@ const PeachMarket = (() => {
       const panel = document.createElement('div');
       panel.className = 'atlas';
       panel.innerHTML =
-        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L215 25" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
+        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L215 25H132" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
         Object.entries(places)
           .map(
             ([id, [x, y, label]]) =>
@@ -955,10 +1004,11 @@ const PeachMarket = (() => {
         '</svg>';
       stock.append(panel);
       const hints = {
-        farm: '向北直达畜棚，沿菜地右侧向南去鱼塘。',
+        farm: '过桥第一家是种子店 · 北边畜棚 · 南边鱼塘',
         pond: '西岸、南岸栈桥可养鱼。沿西岸向北回农场。',
         ranch: '左鸡舍 · 中牛舍 · 右猪舍，南边是菜地。',
         cottage: '扩建和买家具请找木工坊的松伯。',
+        seedshop: '找阿禾买种子 · 向下出门，往左过桥回家',
         town: '开垦找公所左下方的禾叔，买动物找花舍左边的小芹。',
         mine: '沿铁轨向下回农场。',
       };
@@ -1008,17 +1058,35 @@ const PeachMarket = (() => {
         receipt.textContent = '到店交付 · 午夜更新';
         return;
       }
-      const list = mode === 'buy' ? store.stock : ids.filter((id) => bag[id] > 0);
+      const picking = mode === 'seeds';
+      const inventoryPage = mode === 'bag' || picking;
+      const list = mode === 'buy' ? store.stock : (picking ? seeds : ids).filter((id) => bag[id] > 0);
+      if (picking) receipt.textContent = '一粒种一格 · 浇水后过夜生长';
+      if (mode === 'bag' && !seeds.some((id) => bag[id]))
+        receipt.textContent = '买种子 · 过桥第一家谷雨种子店';
       if (!list.length) {
-        stock.textContent = '背包空空，去牧场收点萝卜吧。';
+        stock.textContent = picking
+          ? '过桥第一家是谷雨种子店，找阿禾买种子吧。'
+          : '背包空空，可以去钓鱼或采矿。';
         return;
       }
       for (const id of list) {
-        const row = document.createElement(mode === 'bag' ? 'div' : 'button');
+        const crop = goods[id].crop,
+          c = crops[crop];
+        const row = document.createElement(inventoryPage && !c ? 'div' : 'button');
         row.className = 'goods';
         row.dataset.item = id;
-        const price = mode === 'bag' ? '× ' + bag[id] : goods[id][mode] + ' G';
-        const detail = mode === 'bag' ? '售价 ' + goods[id].sell + ' G' : '持有 ' + bag[id];
+        const price = inventoryPage ? '× ' + bag[id] : goods[id][mode] + ' G';
+        const detail =
+          c && mode !== 'sell'
+            ? c.days +
+              ' 天 · 收成 ' +
+              c.sell +
+              ' G · ' +
+              (inventoryPage ? (wallet().seed === crop ? '已选中' : '点击选用') : '持有 ' + bag[id])
+            : mode === 'bag'
+              ? '售价 ' + goods[id].sell + ' G'
+              : '持有 ' + bag[id];
         row.innerHTML =
           icon(id) +
           '<span>' +
@@ -1028,13 +1096,20 @@ const PeachMarket = (() => {
           '</small></span><strong>' +
           price +
           '</strong>';
-        if (mode !== 'bag') {
+        if (inventoryPage && c) {
+          row.setAttribute('aria-pressed', String(wallet().seed === crop));
+          row.onclick = () => {
+            if (!dialog.open || person || !['bag', 'seeds'].includes(mode)) return;
+            if (chooseSeed(crop)) close();
+            else receipt.textContent = '选种失败，请检查存档';
+          };
+        } else if (!inventoryPage) {
           row.setAttribute('aria-pressed', 'false');
           row.onclick = () => select(id);
         }
         stock.append(row);
       }
-      if (autoSelect && mode !== 'bag') select(list[0]);
+      if (autoSelect && !inventoryPage) select(list[0]);
     }
     function page(value, greeting = false) {
       mode = value;
@@ -1042,7 +1117,7 @@ const PeachMarket = (() => {
       $('choices').hidden = !store || mode === 'estate';
       $('build').hidden = person?.merchant !== 'woodshop';
       const notes = ['notes', 'birds', 'fishbook', 'minebook'].includes(mode);
-      $('bagTabs').hidden = !!store || ['map', 'pond', 'bait', 'workshop', 'estate'].includes(mode);
+      $('bagTabs').hidden = !!store || ['map', 'pond', 'bait', 'workshop', 'estate', 'seeds'].includes(mode);
       $('noteTabs').hidden = !notes;
       $('backBag').hidden = mode !== 'estate';
       const back = $('backBag');
@@ -1096,6 +1171,10 @@ const PeachMarket = (() => {
         dialog.dataset.kind = 'stream';
         $('clerk').textContent = initialPage === 'pond' ? '养鱼手账' : '红色是当前位置';
         $('storeName').textContent = initialPage === 'pond' ? '荷风鱼塘' : '桃溪地图';
+      }
+      if (initialPage === 'seeds') {
+        $('clerk').textContent = '谷雨种子店 · 过桥第一家';
+        $('storeName').textContent = '种子袋';
       }
       if (initialPage === 'workshop') {
         dialog.dataset.kind = 'hall';
@@ -1179,6 +1258,7 @@ const PeachMarket = (() => {
       isOpen: () => dialog.open,
       visit: open,
       toggleBag,
+      seeds: () => open(null, 'seeds'),
       estate: (k = -1, lot) => {
         selectedLot = lot;
         estateTab = k;
@@ -1193,6 +1273,7 @@ const PeachMarket = (() => {
   }
   return {
     create,
+    crops,
     shopIds: Object.keys(stores),
     inventory,
     quote,
