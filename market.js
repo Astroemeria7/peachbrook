@@ -126,9 +126,23 @@ const PeachMarket = (() => {
     copper: { name: '铜矿', sell: 5, colors: [0xffa15b, 0xf58442, 0xffcc85, 0xcf5525] },
     iron: { name: '铁矿', sell: 8, colors: [0x7d9fc0, 0x7492ae, 0xc3d9eb, 0x435e84] },
     tin: { name: '锡矿', sell: 10, colors: [0x9fead7, 0xadf5f4, 0x6fbdc5, 0xeee8ff] },
+    silverOre: { name: '银矿', sell: 16, colors: [0xdceaff, 0xbccae8, 0xffffff, 0x969bb7] },
+    goldOre: { name: '金矿', sell: 26, colors: [0xffce31, 0xf4ad14, 0xfff5a4, 0xff8511] },
+    amethyst: { name: '紫晶', sell: 42, colors: [0xce83ff, 0x9853de, 0xffceff, 0x6333ae] },
   };
   Object.assign(goods, metals);
-  const veins = ['copper', 'iron', 'copper', 'tin', 'iron', 'tin'];
+  // The first six bits are the original cavern and the two open-air nodes.
+  // Each deeper level adds four bits to the same daily mask (26 bits total).
+  const strata = [
+    ['copper', 'iron', 'copper', 'tin'],
+    ['iron', 'copper', 'silverOre', 'tin'],
+    ['tin', 'silverOre', 'iron', 'silverOre'],
+    ['silverOre', 'tin', 'goldOre', 'silverOre'],
+    ['goldOre', 'silverOre', 'iron', 'goldOre'],
+    ['amethyst', 'goldOre', 'silverOre', 'amethyst'],
+  ];
+  const veins = [...strata[0], 'iron', 'tin', ...strata.slice(1).flat()];
+  const veinIndex = (level, i) => (level === 1 ? i : 2 + 4 * (level - 1) + i);
   const stations = {
     cellar: { name: '酿酒桶', verb: '酿酒', fee: 125, need: { copper: 3, iron: 2 }, duration: 180 },
     press: { name: '罐头机', verb: '装罐', fee: 80, need: { iron: 1, tin: 2 }, duration: 90 },
@@ -484,7 +498,7 @@ const PeachMarket = (() => {
       '<path fill="#e6bf7b" d="M4 2H28V30H4Z"/><path fill="#fff0c3" d="M5 7H27V26H5Z"/><path fill="#699253" d="M4 2H28V6H4Z"/><g transform="translate(6 6) scale(.64)">' +
       drawings[goods[id].crop] +
       '</g>';
-  for (const id of ['iron', 'tin']) {
+  for (const id of Object.keys(metals).filter((id) => id !== 'copper')) {
     const c = metals[id].colors.map((v) => '#' + v.toString(16).padStart(6, '0'));
     drawings[id] =
       '<path fill="' +
@@ -799,7 +813,7 @@ const PeachMarket = (() => {
           node('div', 'schematic', icon(id) + '<b>未安装</b>'),
           node('div', 'metals', requirements(s, w)),
         );
-        receipt.textContent = '溪桥公所 · 阿砚　' + s.fee + ' G';
+        receipt.textContent = '铁匠铺 · 阿砚　' + s.fee + ' G';
         return;
       }
       if (job.output) {
@@ -1360,7 +1374,7 @@ const PeachMarket = (() => {
       showTool(false);
       receipt.textContent = '午夜更新';
     }
-    function showTool(atHall) {
+    function showTool(atForge) {
       const current = wallet(),
         q = canQuote(current);
       const card = document.createElement('section');
@@ -1378,7 +1392,7 @@ const PeachMarket = (() => {
       card.append(row, note);
       stock.append(card);
       if (!q) {
-        if (atHall) return;
+        if (atForge) return;
         const toggle = document.createElement('button');
         toggle.textContent = current.tools.wide ? '切换为单格' : '切换为三格';
         toggle.onclick = () => {
@@ -1394,8 +1408,8 @@ const PeachMarket = (() => {
         card.append(toggle);
         return;
       }
-      if (!atHall) {
-        note.textContent = '溪桥公所 · 180 G + 铜矿 × 3';
+      if (!atForge) {
+        note.textContent = '铁匠铺 · 180 G + 铜矿 × 3';
         return;
       }
       note.textContent =
@@ -1544,12 +1558,13 @@ const PeachMarket = (() => {
         bakery: [294, 25, '面包房'],
         woodshop: [228, 58, '木工坊'],
         florist: [266, 166, '花舍'],
-        teahouse: [290, 203, '茶屋'],
+        teahouse: [290, 201, '茶屋'],
+        smithy: [290, 236, '铁匠铺'],
       };
       const panel = document.createElement('div');
       panel.className = 'atlas';
       panel.innerHTML =
-        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M46 24V130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L209 25H294" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
+        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M46 24V130H130L79 98M130 130H249L266 166L290 201V236M249 130V91L228 58L209 25H294" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
         Object.entries(places)
           .map(
             ([id, [x, y, label]]) =>
@@ -1825,8 +1840,8 @@ const PeachMarket = (() => {
       if (initialPage === 'station') $('storeName').textContent = stations[stationId].name;
       if (initialPage === 'workshop') {
         device = 'can';
-        dialog.dataset.kind = 'hall';
-        $('clerk').textContent = '溪桥公所';
+        dialog.dataset.kind = 'smithy';
+        $('clerk').textContent = '铁匠铺';
         $('storeName').textContent = '锻匠 · 阿砚';
       }
       if (initialPage === 'bait') {
@@ -1957,6 +1972,8 @@ const PeachMarket = (() => {
     shopIds: Object.keys(stores),
     metals,
     veins,
+    veinIndex,
+    floors: strata.length,
     stations,
     recipes,
     craft,

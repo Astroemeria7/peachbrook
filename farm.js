@@ -1431,6 +1431,8 @@ void main(){
   };
   // Persist a bit per vein alongside the item count. The cavern may be disposed at any time.
   const mining = {
+    floors: PeachMarket.floors,
+    veinIndex: PeachMarket.veinIndex,
     metal(i) {
       return PeachMarket.metals[PeachMarket.veins[i]];
     },
@@ -1438,7 +1440,8 @@ void main(){
       return (ore.mask & (1 << i)) === 0;
     },
     strike(i, position) {
-      if (active !== (i < 4 ? scenes.mine.cached : scenes.quarry.cached) || hero.userData.busy()) return;
+      const site = i === 4 || i === 5 ? scenes.quarry : scenes.mine;
+      if (active !== site.cached || hero.userData.busy()) return;
       if (!mining.available(i)) return say('矿脉已空');
       hero.userData.perform('mine', position, () => {
         if (!mining.available(i)) return;
@@ -2188,9 +2191,9 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=12' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=13' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=9' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=10' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
   const valley = (suffix) => import('./valley.js?v=9' + suffix);
@@ -2205,11 +2208,12 @@ void main(){
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     quarry: { load: (suffix) => import('./quarry.js?v=1' + suffix), parent: 'farm', track: 'farm' },
-    mine: { load: (suffix) => import('./mine.js?v=3' + suffix), parent: 'quarry', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=7' + suffix), parent: 'farm' },
+    mine: { load: (suffix) => import('./mine.js?v=4' + suffix), parent: 'quarry', track: 'cottage' },
+    town: { load: (suffix) => import('./town.js?v=8' + suffix), parent: 'farm' },
     seedshop: { load: shop, parent: 'town' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
+    smithy: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },
     woodshop: { load: shop, parent: 'town' },
     teahouse: { load: shop, parent: 'town' },
@@ -2499,12 +2503,16 @@ void main(){
       }
       blockedDoor = null;
       rememberView(door);
+      // Changing levels also changes the cart's next destination. Snapshot this trip first.
+      const [x, z, facing] = door.arrival;
       const previous = active;
       selectBudget(door.to);
       active = nextScene;
+      // Capture the outgoing view first, even when both levels share one cavern.
+      active.setFloor?.(door.level ?? 1);
+      $('place').textContent = active.floorName || '桃溪牧语';
       window.peachMusic?.select(trackFor(door.to));
       active.world.add(hero);
-      const [x, z, facing] = door.arrival;
       p.set(x, active.floor(x, z), z);
       followX = x;
       followZ = z;
@@ -2596,7 +2604,7 @@ void main(){
     const actionable = !!(door || near || fishing.active);
     if ($('act').hidden === actionable) $('act').hidden = !actionable;
     if ($('verb').textContent !== label) $('verb').textContent = label;
-    const passingNow = door && !locked(door) && running && passing(door, x, z);
+    const passingNow = door && !door.manual && !locked(door) && running && passing(door, x, z);
     if (!passingNow || blockedDoor !== door) blockedDoor = null;
     if (passingNow && !blockedDoor) travel(door);
     // Stagger the two expensive offscreen passes during movement.

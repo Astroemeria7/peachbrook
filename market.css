@@ -479,9 +479,9 @@ body:has(#market[open]) :is(footer, header, #msg, #hover) {
   background: var(--accent);
   color: #fff5ce;
 }
-#market[data-kind='hall'] {
-  --accent: #3c6281;
-  --deep: #23394d;
+#market[data-kind='smithy'] {
+  --accent: #9b4c2b;
+  --deep: #532f29;
   margin: auto;
 }
 #market .toolCard p {

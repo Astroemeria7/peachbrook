@@ -33,7 +33,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     cream = 0xffe1a4,
     red = 0xb33931,
     teal = 0x277878,
-    iron = 0x34404a,
+    iron = 0x38404a,
     slate = 0x385868,
     stone = 0xa08d80,
     lightStone = 0xdab78c,
@@ -156,8 +156,8 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   });
   await pause();
   const scale = 40,
-    pavingCanvas = paint(3440, 1280, (c, B, O) => {
-      B(0, 0, 3440, 1280, c.createPattern(turf, 'repeat'));
+    pavingCanvas = paint(3840, 1280, (c, B, O) => {
+      B(0, 0, 3840, 1280, c.createPattern(turf, 'repeat'));
       c.translate(1920, 640);
       const path = c.createPattern(pavingTile, 'repeat');
       for (const [border, col] of [
@@ -173,8 +173,8 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
             d * scale + 2 * border,
             col,
           );
-        lane(-5.4, 0, 62.5, 3.04);
-        for (const x of [-32, -22, -11, 0, 11, 22]) lane(x, -2.62, 2.9, 5.5);
+        lane(-0.4, 0, 72.5, 3.04);
+        for (const x of [-32, -22, -11, 0, 11, 22, 32]) lane(x, -2.62, 2.9, 5.5);
         for (const s of [-1, 1]) {
           lane(s * 11, 3.15, 2.18, 5.2);
           lane(s * 16.5, 5.91, 13.45, 1.74);
@@ -185,9 +185,9 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         lane(0, -1.98, 8, 3.36);
       }
       for (let i = 0; i < 3100; i++) {
-        const x = range(-36, 26),
+        const x = range(-36, 36),
           z = range(-9, 9);
-        if (abs(z - 0.14) > 1.43 && x < 26)
+        if (abs(z - 0.14) > 1.43 && x < 36)
           O(x * scale, z * scale, range(0.7, 2), 0.8, choose(['#ffb1b4a8', '#fdd88f80', '#24265958']));
       }
       // Radial inlay around the spring, leaving an open walkway to the north.
@@ -223,7 +223,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   }
   const floor = surface(pavingCanvas);
   outside.seasonal(floor);
-  put(plane, floor, -5, 0, 0, 86, 32, 1, -PI / 2);
+  put(plane, floor, 0, 0, 0, 96, 32, 1, -PI / 2);
   function card(m, x, z, w, h, y = 0, turn = 0) {
     const rx = h > 2 ? 0.102 : 0.29;
     put(plane, m, x, y + h * 0.5 * cos(rx), z - h * 0.5 * sin(rx), w, h, 1, -rx, turn);
@@ -293,6 +293,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   const entrances = [];
   const shopNames = {
     hall: '溪桥公所',
+    smithy: '铁匠铺',
     seedshop: '谷雨种子店',
     bakery: '麦香面包房',
     florist: '春芽花舍',
@@ -306,22 +307,35 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   const panes = own(new T.MeshLambertMaterial({ color: 0x77c8bb, side: T.DoubleSide }));
   const timber = own(boards.clone());
   timber.color.set(0xffca94);
+  const forgeTiles = own(tiles.clone());
+  forgeTiles.color.set(0x627599);
   function house(x, f, w, style) {
     const hall = style === 'hall',
+      smithy = style === 'smithy',
       seed = style === 'seedshop',
       baker = style === 'bakery',
       tea = style === 'teahouse',
       wood = style === 'woodshop',
       flower = style === 'florist';
     const col = seed ? 0xd29027 : baker ? red : teal;
-    const tile = seed ? seedTile : tea ? teaTile : flower ? panes : wood ? greenTiles : tiles;
+    const tile = smithy
+      ? forgeTiles
+      : seed
+        ? seedTile
+        : tea
+          ? teaTile
+          : flower
+            ? panes
+            : wood
+              ? greenTiles
+              : tiles;
     const z = f - 1.78,
       h = hall ? 2.93 : wood ? 2.93 : tea ? 2.47 : 2.64;
     block(x, z, w, 3.57);
     shade(x, f - 0.21, w * 1.59, 3.84);
     shade(x, f - 0.32, w * 1.24, 2.08);
     box(stone, x, 0.24, z, w + 0.16, 0.48, 3.67);
-    box(wood ? timber : tea ? 0xf5cda1 : wall, x, (h + 0.37) / 2, z, w, h - 0.37, 3.56);
+    box(smithy ? 0xa15d42 : wood ? timber : tea ? 0xf5cda1 : wall, x, (h + 0.37) / 2, z, w, h - 0.37, 3.56);
     for (let i = 0; i < 15; i++)
       box(
         choose([0x9d735b, 0x906450, 0x956e59]),
@@ -341,7 +355,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       box(glass, a, 1.49, f + 0.2, 1.39, 1.29, 0.052);
       for (const u of [-1, 1]) box(walnut, a + u * 0.226, 1.47, f + 0.26, 0.067, 1.35, 0.067);
       box(walnut, a, 1.6, f + 0.265, 1.49, 0.075, 0.07);
-      if (!tea && !wood && !seed) flowers(a, 0.83, f + 0.4, 1.65);
+      if (!tea && !wood && !seed && !smithy) flowers(a, 0.83, f + 0.4, 1.65);
       if (tea) for (let j = -3; j <= 3; j++) box(walnut, a + j * 0.19, 1.5, f + 0.31, 0.038, 1.33, 0.04);
       if (wood)
         for (const slope of [-1, 1]) box(cream, a, 1.46, f + 0.31, 1.94, 0.082, 0.081, 0, 0, slope * 0.74);
@@ -386,6 +400,50 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         0.138,
         0.424,
       );
+    if (smithy) {
+      // The flue, open brazier and horn of the anvil are the shop's silhouette.
+      const soot = 0x3f3942,
+        copper = 0xbd6642;
+      for (let j = 0; j < 10; j++) {
+        const y = 3.12 + j * 0.255;
+        box(j % 3 ? 0x944436 : 0x743433, x - 2.18, y, z + 0.38, 1, 0.245, 0.93);
+        box(soot, x - 2.18 + (j % 2 ? 0.22 : -0.21), y, z + 0.85, 0.026, 0.25, 0.018);
+      }
+      for (const y of [4.51, 5.63]) box(soot, x - 2.18, y, z + 0.38, 1.19, 0.17, 1.1);
+      box(iron, x - 2.18, 5.73, z + 0.38, 0.93, 0.06, 0.86);
+      for (const s of [-1, 1]) {
+        const u = x + s * 2.08;
+        box(iron, u, 2.26, f + 0.95, 2.3, 0.13, 1.46, 0.29);
+        for (let j = -3; j <= 3; j++) box(copper, u + j * 0.349, 2.32, f + 0.95, 0.046, 0.09, 1.51, 0.29);
+        box(copper, u, 2.05, f + 1.65, 2.33, 0.095, 0.13);
+        box(oak, x + s * 3.04, 1.04, f + 1.44, 0.14, 2.09, 0.14);
+        box(iron, x + s * 3.04, 0.19, f + 1.44, 0.2, 0.38, 0.2);
+      }
+      const u = x + 1.92,
+        v = f + 1.05;
+      cyl(walnut, u, 0.32, v, 0.85, 0.64);
+      for (const y of [0.16, 0.52]) cyl(iron, u, y, v, 0.89, 0.08);
+      box(iron, u, 0.71, v, 0.77, 0.17, 0.58);
+      box(soot, u, 0.89, v, 0.45, 0.34, 0.44);
+      box(slate, u, 1.09, v, 0.97, 0.24, 0.52);
+      box(lightStone, u, 1.21, v, 0.99, 0.055, 0.52);
+      for (let j = 0; j < 6; j++)
+        box(iron, u + 0.52 + 0.071 * j, 1.12 + 0.015 * j, v, 0.08, 0.21 - j * 0.032, 0.39 - j * 0.062);
+      for (let j = 0; j < 4; j++) cyl(j === 3 ? iron : stone, x - 2.02, 0.1 + 0.195 * j, v, 1.18, 0.19);
+      const fire = own(new T.MeshBasicMaterial({ color: 0xff9938 }));
+      cyl(fire, x - 2.02, 0.799, v, 1.03, 0.046);
+      for (let i = 0; i < 13; i++)
+        ball(
+          i % 3 ? soot : fire,
+          x - 2.02 + 0.4 * sin(i * 2.4),
+          0.86,
+          v + 0.37 * cos(i * 2.4),
+          0.23,
+          0.17,
+          0.25,
+        );
+      glow(x - 2.02, 0.97, v + 0.1, 2.26);
+    }
     if (baker) {
       dormer(x, f + 0.635, h + 0.09, 1.175);
       for (let j = 0; j < 10; j++)
@@ -493,7 +551,8 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         }
       }
     }
-    if (!hall) for (const side of [-1, 1]) block(x + side * 2.04, f + 0.61, 2, wood ? 1.64 : 1.16);
+    if (!hall)
+      for (const side of [-1, 1]) block(x + side * 2.04, f + 0.61, 2, smithy ? 1.98 : wood ? 1.64 : 1.16);
     entrances.push({
       x,
       z: f + 0.76,
@@ -506,6 +565,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         bakery: '面包房',
         woodshop: '木工坊',
         hall: '公所',
+        smithy: '铁匠铺',
         florist: '花舍',
         teahouse: '茶屋',
       }[style],
@@ -523,6 +583,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     [0, -4.67, 6.17, 'hall'],
     [11, -4.49, 6.06, 'florist'],
     [22, -5.02, 6.24, 'teahouse'],
+    [32, -4.82, 6.62, 'smithy'],
   ]) {
     house(x, f, w, id);
     await pause();
@@ -691,7 +752,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     bench(s * 4.39, 4.68);
     bench(s * 19.83, 4.71);
     planter(s * 3.46, -3.37, 0.77, lupine);
-    for (let j = 0; j < (s < 0 ? 29 : 21); j++) {
+    for (let j = 0; j < (s < 0 ? 29 : 28); j++) {
       const u = s * (0.68 + j * 1.31);
       box(oak, u, 0.44, 8.23, 0.14, 0.88, 0.14);
       box(lightStone, u, 0.91, 8.23, 0.19, 0.1, 0.19);
@@ -772,10 +833,10 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     );
     for (const i of [-1, 1]) card(daisy, x + i * 0.69, z + 0.12, 0.99, 0.58);
   }
-  for (let i = 0; i < 79; i++) tree(range(-45, 35), range(-14, -9.13), range(5.2, 8), i % 4 === 1);
+  for (let i = 0; i < 79; i++) tree(range(-45, 45), range(-14, -9.13), range(5.2, 8), i % 4 === 1);
   for (const s of [-1, 1]) {
     for (let j = 0; j < 18; j++)
-      tree(s * (s < 0 ? range(41.5, 45) : range(27.6, 31.9)), range(-9, 12), range(4.24, 7.22), j % 6 === 4);
+      tree(s * (s < 0 ? range(41.5, 45) : range(37.8, 42.1)), range(-9, 12), range(4.24, 7.22), j % 6 === 4);
     for (let j = 0; j < 9; j++)
       tree(s * (1.62 + j * 3.39), range(11.46, 13.36), range(3.4, 5.41), j % 3 === 2);
     for (const x of [5.53, 16.5]) {
@@ -788,6 +849,11 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         card(j % 2 ? daisy : moss, s * x + range(-1.31, 1.31), range(-3.97, -3.21), 0.67, 0.46);
     }
   }
+  orchard(27.02, -4.63, false);
+  lamp(35.48, -2.12);
+  bench(29.54, 4.82);
+  orchard(34.13, 5.71, true);
+  for (let i = 0; i < 4; i++) tree(30 + i * 3.47, 12.35, 4.76, i === 1);
   orchard(-27, -4.61, true);
   tree(-28, -7.96, 5.25, true);
   lamp(-34.84, -2.12);
@@ -796,7 +862,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   for (let i = 0; i < 4; i++) tree(-30 - i * 3.47, 12.35, 4.76, i === 2);
   for (let j = 0; j < 525; j++) {
     if (!(j % 90)) await pause();
-    const x = range(-36.32, 27),
+    const x = range(-36.32, 37),
       z = range(8.21, 10.96);
     card(choose([shrub, lupine, moss, daisy]), x, z, range(0.76, 1.82), range(0.43, 1.08));
   }
@@ -1074,6 +1140,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     // Reuse the farm's four-light shader. The two outer shops are never
     // in view together, so they can share the same warm pool of light.
     lamps[0].position.set(cx < -5 ? -32 : 22, 1.884, cx < -5 ? -3.39 : -3.48);
+    lamps[1].position.set(cx < 5 ? -22 : 32, 1.884, cx < 5 ? -3.21 : -3.36);
     sun.target.position.x = cx;
     sun.position.x = cx + outside.dayLight.position.x;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
@@ -1146,7 +1213,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       return door ? (z < door.z - 0.12 ? 0.25 : 0.14) : 0;
     },
     walk(x, z) {
-      if (x < -36.7 || x > 25.94 || z > 7.79 || z < -4.46) return false;
+      if (x < -36.7 || x > 35.94 || z > 7.79 || z < -4.46) return false;
       if (x < -36.14 && abs(z) > 0.648) return false;
       if (Math.hypot(x, z - center) < 1.79) return false;
       return !barriers.some(([a, b, w, d]) => abs(x - a) < w && abs(z - b) < d);

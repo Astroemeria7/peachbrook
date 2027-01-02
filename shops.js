@@ -59,10 +59,23 @@ export async function furnishShop(k) {
     seed = id === 'seedshop',
     flower = id === 'florist',
     tea = id === 'teahouse',
+    smithy = id === 'smithy',
     woodshop = id === 'woodshop',
     accent = seed ? 0x6c823d : bakery ? clay : flower ? jade : navy;
   const room = {
-    name: seed ? '种子店' : woodshop ? '木工坊' : tea ? '茶屋' : bakery ? '面包房' : flower ? '花舍' : '公所',
+    name: smithy
+      ? '铁匠铺'
+      : seed
+        ? '种子店'
+        : woodshop
+          ? '木工坊'
+          : tea
+            ? '茶屋'
+            : bakery
+              ? '面包房'
+              : flower
+                ? '花舍'
+                : '公所',
     objects: [],
     focus: [0, 2, -2, 0xffb05f, 6],
   };
@@ -647,6 +660,147 @@ export async function furnishShop(k) {
       });
     addKeeper(k, room, 3.85, -2.09, [3.91, -0.59, 4.61, 1.35, 1.71]);
   }
+  if (smithy) {
+    const steel = 0x526277,
+      soot = 0x332f38,
+      copper = 0xc86238;
+    room.focus = [3.68, 1.31, -1.62, 0xff7422, 6.3];
+    room.lamps = [
+      [-3.46, 2.22, -1.95, 0xffb459, 5.5],
+      [5.44, 2, 2, 0xf49b56, 4.5],
+      [0, 2, 1.9, 0xffd197, 6],
+    ];
+    // A stone apron extends beyond the furnace to the quenching tub.
+    const flags = surface(
+      paint(360, 300, (c, B) => {
+        B(0, 0, 360, 300, '#443c41');
+        for (let j = 0; j < 10; j++)
+          for (let i = -1; i < 8; i++)
+            B(i * 45 + (j % 2) * 22, j * 30, 43, 28, choose(['#746462', '#756768', '#70646b', '#665e61']));
+        for (let i = 0; i < 2800; i++) B(rand() * 360, rand() * 300, 2, 1, '#2d1f2138');
+      }),
+    );
+    flat(flags, 3.69, -0.63, 6.37, 6.42, 0.014);
+    const fx = 3.64;
+    block(fx, -2.98, 3.66, 2.14);
+    shadow(fx, -2.52, 5.54, 3.51);
+    box(soot, fx, 1.77, -3.23, 3.43, 3.51, 1.18);
+    for (let r = 0; r < 12; r++) {
+      const n = r % 2 ? 5 : 6;
+      for (let j = 0; j < n; j++) {
+        const dx = ((j + 0.5) / n - 0.5) * 3.56;
+        if (r > 1 && r < 7 && Math.abs(dx) < 1.08) continue;
+        box(
+          choose([0xa05238, 0x813b2c, 0x954733, 0x884432]),
+          fx + dx,
+          0.15 + r * 0.295,
+          -2.69,
+          3.56 / n - 0.02,
+          0.283,
+          0.81,
+        );
+      }
+    }
+    for (const y of [0.49, 2.39, 3.59]) box(soot, fx, y, -2.78, 3.84, 0.157, 1.32);
+    for (let j = -6; j <= 6; j++) {
+      const a = (j * PI) / 13;
+      box(j ? steel : brass, fx + 1.21 * sin(a), 1.01 + 1.17 * cos(a), -2.17, 0.285, 0.39, 0.31, 0, 0, -a);
+    }
+    box(soot, fx, 0.49, -2.12, 3.71, 0.23, 0.86);
+    const coals = basic({ color: 0xfc5118 }),
+      hot = basic({ color: 0xffc548 });
+    box(coals, fx, 0.64, -2.15, 2.02, 0.098, 0.76);
+    for (let j = 0; j < 23; j++)
+      ball(j % 3 ? soot : hot, fx + rand() * 1.93 - 0.96, 0.7, -2.32 + rand() * 0.51, 0.25, 0.19, 0.26);
+    const flames = Array.from({ length: 13 }, (_, j) => {
+      const o = new T.Mesh(sphere, j % 2 ? coals : hot);
+      o.position.set(fx + (j - 6) * 0.133, 1, j % 2 ? -2.41 : -2.23);
+      world.add(o);
+      return o;
+    });
+    const bloom = glow(fx, 1.08, -1.93, 3.89, 0xff6c1a, 0.64);
+    room.frame = (t, mood, hearth) => {
+      const pulse = sin(t * 7) * 0.44 + sin(t * 12) * 0.22;
+      hearth.intensity = 7.8 + pulse;
+      bloom.material.opacity = 0.66 + pulse * 0.075;
+      flames.forEach((o, j) => {
+        const h = (j % 2 ? 0.83 : 0.41) * (1 - Math.abs(j - 6) * 0.08) + 0.16 * sin(8 * t + j);
+        o.scale.set(0.31, h, 0.24);
+        o.rotation.z = 0.16 * sin(5 * t + j);
+        o.position.y = 0.66 + 0.46 * h;
+      });
+    };
+    await pause();
+    // Anvil, tongs, quenching tub and spare billets.
+    const ax = 2.53;
+    block(ax, 0.28, 1.94, 1.15);
+    shadow(ax, 0.28, 3.2, 2.08);
+    cyl(beam, ax, 0.34, 0.28, 1.19, 0.68);
+    for (const y of [0.13, 0.55]) cyl(iron, ax, y, 0.28, 1.23, 0.095);
+    box(steel, ax, 0.76, 0.28, 1.09, 0.16, 0.74);
+    box(soot, ax, 0.99, 0.28, 0.66, 0.38, 0.58);
+    box(steel, ax, 1.23, 0.28, 1.34, 0.26, 0.64);
+    box(0x97a0a8, ax, 1.38, 0.28, 1.35, 0.05, 0.64);
+    for (let j = 0; j < 8; j++)
+      cyl(steel, ax - 0.71 - j * 0.07, 1.22 + j * 0.02, 0.28, 0.35 - j * 0.04, 0.084, PI / 2);
+    box(hot, ax, 1.43, 0.28, 0.74, 0.053, 0.125, 0, 0.29);
+    for (const s of [-1, 1]) box(iron, ax + 0.52, 1.46, 0.15 + s * 0.057, 0.84, 0.036, 0.061, 0, s * 0.21);
+    shadow(5.42, 0.76, 2.72, 2.14);
+    block(5.42, 0.76, 1.56, 1.56);
+    cyl(oak, 5.42, 0.45, 0.76, 1.55, 0.9);
+    for (const y of [0.15, 0.74]) cyl(iron, 5.42, y, 0.76, 1.59, 0.126);
+    cyl(0x54878d, 5.42, 0.904, 0.76, 1.37, 0.02);
+    for (let i = 0; i < 4; i++) box(0xb9e9cf, 5.13 + i * 0.15, 0.92, 0.46 + i * 0.17, 0.18, 0.01, 0.04);
+    rack(-5.31);
+    for (const [r, col] of [copper, steel, brass].entries())
+      for (let i = 0; i < 5; i++)
+        box(
+          col,
+          -6.15 + (i % 3) * 0.79 + (i > 2 ? 0.39 : 0),
+          [0.89, 1.68, 2.41][r] + (i > 2 ? 0.22 : 0),
+          -3.49,
+          0.72,
+          0.21,
+          0.48,
+        );
+    box(beam, -2.54, 2.15, -3.72, 2.55, 1.62, 0.23);
+    for (let i = 0; i < 4; i++) {
+      const x = -3.38 + 0.61 * i;
+      cyl(honey, x, 2.07, -3.48, 0.109, 1.02, 0.19);
+      box(
+        i % 2 ? iron : steel,
+        x - 0.095,
+        2.56,
+        -3.48,
+        i % 2 ? 0.48 : 0.66,
+        i % 2 ? 0.35 : 0.19,
+        0.27,
+        0,
+        0,
+        0.19,
+      );
+    }
+    stand(-2.53, -0.44, 4.68, 1.19, 0.931);
+    lamp(-4.41, 0.99, -0.46, 1.05);
+    book(-3.51, 0.994, -0.42);
+    for (let i = 0; i < 5; i++) {
+      const x = -5.44 + 0.39 * (i % 3) + (i > 2 ? 0.195 : 0),
+        y = 0.21 + Math.floor(i / 3) * 0.34;
+      add(tube, wood, x, y, 1.96, 0.37, 1.36, 0.37, PI / 2);
+      add(tube, honey, x, y, 2.65, 0.29, 0.02, 0.29, PI / 2);
+    }
+    block(-5.05, 1.96, 1.18, 1.42);
+    addKeeper(k, room, -2.51, -1.86, [-2.53, -0.44, 4.8, 1.32, 1.69]);
+    cyl(copper, -1.16, 1.177, -0.4, 0.418, 0.36);
+    for (const y of [1.047, 1.349]) cyl(brass, -1.16, y, -0.4, 0.434, 0.034);
+    cyl(beam, -1.16, 1.371, -0.4, 0.34, 0.011);
+    cyl(copper, -1.445, 1.246, -0.4, 0.071, 0.387, 0.96);
+    cyl(brass, -1.605, 1.352, -0.4, 0.165, 0.065, 0.96);
+    for (let i = 0; i < 8; i++) {
+      const angle = (PI * (i + 0.5)) / 8;
+      cyl(brass, -1.16 + 0.162 * cos(angle), 1.35 + 0.162 * sin(angle), -0.4, 0.034, 0.073, angle);
+    }
+  }
   if (id === 'hall') {
     // The clock shares the in-game minute and hour with the tower outside.
     const gold = 0xffca64;
@@ -739,18 +893,6 @@ export async function furnishShop(k) {
       for (let j = 0; j < 3; j++)
         box(j % 2 ? clay : navy, 1.46 * s, 1.052 + j * 0.124, -1.156, 0.71, 0.112, 0.48, 0, 0.114 * j);
     }
-    // A hammered copper sample sits beside the town clerk's ledger.
-    const copper = 0xcb642c;
-    cyl(copper, -0.76, 1.177, -0.98, 0.418, 0.36);
-    for (const y of [1.047, 1.349]) cyl(brass, -0.76, y, -0.98, 0.434, 0.034);
-    cyl(beam, -0.76, 1.371, -0.98, 0.34, 0.011);
-    cyl(copper, -1.045, 1.246, -0.98, 0.071, 0.387, 0.96);
-    cyl(brass, -1.205, 1.352, -0.98, 0.165, 0.065, 0.96);
-    for (let i = 0; i < 8; i++) {
-      const angle = (PI * (i + 0.5)) / 8;
-      cyl(brass, -0.76 + 0.162 * cos(angle), 1.35 + 0.162 * sin(angle), -0.98, 0.034, 0.073, angle);
-    }
-    addKeeper(k, room, 0, -2.45, [0, -1.071, 5.39, 1.19, 1.62]);
     for (const s of [-1, 1]) {
       const x = 4.81 * s;
       table(x, 1.641, 2.747, 0.804, 1.366);
@@ -817,7 +959,7 @@ export async function furnishShop(k) {
 function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, counter) {
   const baker = id === 'bakery',
     seeds = id === 'seedshop',
-    smith = id === 'hall',
+    smith = id === 'smithy',
     carpenter = id === 'woodshop',
     host = id === 'teahouse',
     scale = 1.15;

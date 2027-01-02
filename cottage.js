@@ -381,7 +381,8 @@ export async function createInterior(
   if (tea) plaster.color.setHex(0xffc6c6);
   curtain.alphaTest = 0.5;
   const paneGlow = [];
-  for (let x of [-2.54, 2.54]) {
+  const windows = id === 'smithy' ? [0] : [-2.54, 2.54];
+  for (const x of windows) {
     box(beam, x, 2.19, -4, 2.39, 1.99, 0.19);
     add(plane, view, x, 2.19, -3.88, 2.15, 1.77, 1);
     for (let i of [-1, 1]) box(wood, x + i * 0.36, 2.19, -3.83, 0.06, 1.79, 0.08);
@@ -417,7 +418,7 @@ export async function createInterior(
     blending: T.AdditiveBlending,
     opacity: 0.39,
   });
-  for (let x of [-2.54, 2.54]) flat(sunPrint, x + 1.09, -0.95, 3.13, 3.35, 0.053);
+  for (const x of windows) flat(sunPrint, x + 1.09, -0.95, 3.13, 3.35, 0.053);
   function cabinet(x, z, w, h, d) {
     shadow(x, z, 1.6 * w, d * 2);
     box(beam, x, (h - 0.1) * 0.5, z, w, h - 0.1, d);

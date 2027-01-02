@@ -209,18 +209,25 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
     box(honey, s * 1.02, 2.58, -4.02, 0.18, 1.04, 0.22, 0, 0, -s * 0.71);
   }
   box(wood, 0, 3.11, -4.08, 3.64, 0.34, 0.42);
-  box(dark, 0, 1.44, -4.46, 2.56, 2.88, 0.12);
-  for (let j = -3; j <= 3; j++) box(0x452c2c, j * 0.33, 1.37, -4.22, 0.18, 2.75, 0.15);
-  box(honey, 0, 1.49, -4.05, 2.48, 0.23, 0.13, 0, 0, 0.25);
+  box(0x160f22, 0, 1.44, -4.08, 2.39, 2.88, 0.13);
+  for (const s of [-1, 1]) {
+    box(iron, s * 0.92, 1.35, -3.97, 0.12, 2.68, 0.15);
+    for (let j = 0; j < 8; j++) box(honey, s * 0.92, 0.19 + j * 0.316, -3.87, 0.14, 0.077, 0.057);
+    box(0xffdb80, s * 0.164, 1.99, -3.83, 0.434, 0.074, 0.07, 0, 0, s * 0.53, shine);
+  }
   await pause();
 
   // Cold mineral light on the cliff faces, warm lamps along the path.
+  const quartz = own(new T.MeshLambertMaterial({ flatShading: true }));
+  const facets = own(new T.MeshBasicMaterial());
+  const gardens = [],
+    wisps = [];
   function crystal(x, z, h, tilt) {
     const width = 0.37 * h;
-    add(spire, 0x339d9b, x, h * 0.35, z, width, h * 0.82, width, 0, 0, tilt);
+    add(spire, 0xffffff, x, h * 0.35, z, width, h * 0.82, width, 0, 0, tilt, quartz);
     add(
       cap,
-      0x7ef2de,
+      0xffffff,
       x - sin(tilt) * h * 0.55,
       h * 0.35 + cos(tilt) * h * 0.55,
       z,
@@ -230,7 +237,7 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
       0,
       0,
       tilt,
-      shine,
+      facets,
     );
   }
   const clusters = [
@@ -241,10 +248,12 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
     [-2.65, 3.97],
     [3.8, 3.92],
   ];
+  flush();
   for (const [x, z] of clusters) {
     for (let j = -2; j <= 2; j++)
       crystal(x + j * 0.19, z + rand() * 0.31, 0.52 + rand() * 0.56 + (j === 0 ? 0.56 : 0), -j * 0.28);
-    halo(x, 0.82, z + 0.23, 0x35ebdd, 2.48, 0.52);
+    gardens.push(flush());
+    wisps.push(halo(x, 0.82, z + 0.23, 0x35ebdd, 2.48, 0.52));
     flat(pool, x, z, 1.64, 1.32);
   }
   for (const [x, z] of [
@@ -285,52 +294,165 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
   lamp(0, 2.62, -3.79);
   // Short brass chevrons lead south to the daylight.
   for (const s of [-1, 1]) box(0xffe59b, s * 0.126, 0.141, 3.73, 0.318, 0.025, 0.072, 0, s * 0.59, 0, shine);
-  const spots = [
-    [-3.62, -1.66],
-    [2.53, -1.81],
-    [-2.46, 1.47],
-    [3.73, 1.35],
+  // Keep one chamber in memory. Reposition the four rock beds, picking boxes
+  // and strike targets together when the cart arrives at a different landing.
+  const layouts = [
+    [
+      [-3.62, -1.66],
+      [2.53, -1.81],
+      [-2.46, 1.47],
+      [3.73, 1.35],
+    ],
+    [
+      [-2.36, -2.12],
+      [4.03, -0.91],
+      [-4.15, 1.16],
+      [2.07, 2.12],
+    ],
+    [
+      [-4.12, -1.96],
+      [2.2, -0.42],
+      [-2.22, 0.21],
+      [4, 2.16],
+    ],
+    [
+      [-3.94, -0.34],
+      [3.16, -2.46],
+      [-2.49, 2.31],
+      [2.16, 0.84],
+    ],
+    [
+      [-2.08, -1.19],
+      [4.11, -1.54],
+      [-4.12, 1.88],
+      [2.47, 2.34],
+    ],
+    [
+      [-3.81, -1.74],
+      [3.81, -1.74],
+      [-2.14, 1.38],
+      [2.14, 1.38],
+    ],
   ];
-  for (const [x, z] of spots) {
-    flat(shade, x, z, 2.25, 1.79);
-    add(rock, 0x554b59, x, 0.246, z, 1.28, 0.75, 1.08, 0.22, 0.44);
-    for (let j = 0; j < 7; j++)
-      add(rock, pick(slate), x + 0.53 * cos(j), 0.13, z + 0.39 * sin(j), 0.36, 0.36, 0.42, rand(), rand());
-  }
+  const palettes = [
+    ['青灯石窟', 0x71ffe2, 0x389f9e, 0xffefe3, 0xc1dcff],
+    ['霜银巷', 0xbbeeff, 0x4f95d4, 0xb2d6ec, 0x99cfff],
+    ['碧水脉', 0x96ffae, 0x379782, 0x99d8bf, 0x8cffe5],
+    ['赤砂岩', 0xff9965, 0xc45347, 0xf6b094, 0xffb799],
+    ['流金窟', 0xffeb73, 0xc79536, 0xf7d799, 0xffdc94],
+    ['紫晶宫', 0xf4adff, 0x9c58dc, 0xd9aeff, 0xcc9bff],
+  ];
   flush();
   await pause();
-
-  const deposits = spots.map(([x, z], i) => {
-    // A single instanced draw per removable vein. No new geometry on respawn.
+  // Only the current landing is visible. The rail bed and main route stay clear.
+  const landmarks = [[]];
+  for (let n = 2; n <= palettes.length; n++) {
+    for (const s of [-1, 1]) {
+      if (n === 2) {
+        // Frost shelves with hanging ice.
+        for (let j = 0; j < 14; j++) {
+          const x = s * (2.03 + j * 0.27),
+            y = 3.08 + 0.28 * sin(x * 2);
+          const h = 0.4 + 1.34 * rand();
+          add(rock, 0x77bada, x, y, -3.95, 0.98, 0.48, 0.74, 0, j);
+          add(cap, 0xb9e8ff, x, y - h / 2, -3.74, 0.28, h, 0.32, PI);
+        }
+      } else if (n === 3) {
+        // Water seeps through the far wall into shallow pools.
+        const x = s * (s < 0 ? 2.78 : 3.38);
+        for (let j = 0; j < 7; j++) {
+          const h = 1.96 + rand() * 0.65;
+          box(j % 3 ? 0x419b97 : 0x69cec1, x + (j - 3) * 0.132, h / 2, -3.84, 0.14, h, 0.15, -0.115);
+          add(sphere, 0xa7f0e2, x + (j - 3) * 0.15, 0.093, -3.4 + rand() * 0.23, 0.46, 0.26, 0.45);
+        }
+        add(wheel, 0x285d68, x, 0.008, -3.24, 2.94, 0.029, 1.74);
+        add(wheel, 0x399e99, x, 0.021, -3.18, 2.56, 0.019, 1.4);
+        for (let j = 0; j < 8; j++)
+          box(0x9addc6, x + 0.8 * sin(j * 2), 0.034, -2.96 + 0.21 * cos(j), 0.21, 0.01, 0.035);
+        for (let j = 0; j < 12; j++)
+          add(rock, 0x367658, x + (j - 6) * 0.28, 2.65 + 0.32 * sin(j * 0.4), -3.89, 0.82, 0.77, 0.84, 0, j);
+      } else if (n === 4) {
+        for (let j = 0; j < 11; j++) {
+          const x = s * (1.99 + j * 0.32);
+          for (let k = 0; k < 6; k++) {
+            const y = 0.24 + k * 0.53 + 0.18 * cos(x * 2.4);
+            add(rock, k % 2 ? 0x984d36 : 0xc06b43, x, y, -4.07, 1.18, 0.86, 1.01, 0, j);
+          }
+        }
+      } else if (n === 5) {
+        for (let j = 0; j < 4; j++) {
+          const x = s * (2.04 + j * 1.11);
+          box(wood, x, 1.39, -3.85, 0.21, 2.78, 0.27);
+          box(honey, x, 2.87, -3.85, 1.27, 0.24, 0.38);
+          box(iron, x, 2.5, -3.85, 0.25, 0.39, 0.31);
+          box(wood, x + 0.345 * s, 2.33, -3.84, 0.125, 1.03, 0.16, 0, 0, -s * 0.73);
+        }
+        for (let j = 0; j < 19; j++) {
+          const x = s * (2.12 + j * 0.183);
+          add(
+            rock,
+            j % 3 ? 0xe49c29 : 0xffdf68,
+            x,
+            1.36 + 0.37 * sin(x * 2.82),
+            -3.81,
+            0.36,
+            0.21 + rand() * 0.34,
+            0.48,
+            0,
+            j,
+          );
+        }
+      } else {
+        for (let j = 0; j < 10; j++) {
+          const x = s * (2.34 + j * 0.35);
+          crystal(x, -3.9 + 0.22 * cos(j), 2.6 + 1.12 * sin(j * 1.4 + s), s * (0.12 + 0.31 * cos(j)));
+          crystal(x, -3.56, 0.75 + rand() * 0.61, -s * 0.28);
+        }
+      }
+    }
+    landmarks.push(flush());
+    if (n % 2 === 0) await pause();
+  }
+  let level = 1;
+  const index = (i) => mining.veinIndex(level, i);
+  const deposits = layouts[0].map((_, i) => {
+    flat(shade, 0, 0, 2.25, 1.79);
+    add(rock, 0x554b59, 0, 0.246, 0, 1.28, 0.75, 1.08, 0.22, 0.44);
+    for (let j = 0; j < 7; j++)
+      add(rock, pick(slate), 0.53 * cos(j), 0.13, 0.39 * sin(j), 0.36, 0.36, 0.42, rand(), rand());
+    const bed = flush();
     for (let j = 0; j < 10; j++) {
-      const angle = j * 2.4,
-        radius = Math.sqrt(j) * 0.116;
-      add(
-        rock,
-        pick(mining.metal(i).colors),
-        x + cos(angle) * radius,
-        0.73 - j * 0.024,
-        z + sin(angle) * radius,
-        0.32,
-        0.41,
-        0.29,
-        rand(),
-        rand(),
-        rand(),
-      );
+      const a = j * 2.4,
+        r = Math.sqrt(j) * 0.116;
+      add(rock, 0xffffff, cos(a) * r, 0.73 - j * 0.024, sin(a) * r, 0.32, 0.41, 0.29, rand(), rand(), rand());
     }
     const [vein] = flush();
-    const gleam = halo(x, 0.79, z + 0.15, mining.metal(i).colors[0], 1.22, 0.48);
-    const target = new T.Vector3(x, 0.56, z);
+    const gleam = halo(0, 0.79, 0, 0xffffff, 1.22, 0.48);
+    const target = new T.Vector3(),
+      tint = new T.Color();
     return {
       vein,
       gleam,
-      box: [x, z, 1.33, 1.12, 1.04],
+      box: [0, 0, 1.33, 1.12, 1.04],
+      place(x, z) {
+        this.box[0] = x;
+        this.box[1] = z;
+        target.set(x, 0.56, z);
+        for (const m of bed) m.position.set(x, 0, z);
+        const { colors } = mining.metal(index(i));
+        vein.position.set(x, 0, z);
+        vein.scale.y = 1 + level * 0.035;
+        for (let j = 0; j < vein.count; j++) vein.setColorAt(j, tint.set(colors[j % colors.length]));
+        vein.instanceColor.needsUpdate = true;
+        gleam.material.color.set(colors[0]);
+        gleam.position.set(x, 0.79, z + 0.15);
+      },
       get label() {
-        return mining.available(i) ? '采' + mining.metal(i).name[0] : '已开采';
+        const k = index(i);
+        return mining.available(k) ? '采' + mining.metal(k).name.replace('矿', '') : '已开采';
       },
       use() {
-        mining.strike(i, target);
+        mining.strike(index(i), target);
       },
     };
   });
@@ -343,6 +465,7 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
   sun.shadow.bias = -0.00028;
   const sky = new T.HemisphereLight(0xc4dafb, 0x776580, 1.48);
   world.add(sun, sky);
+  let mineralLight;
   for (const [x, y, z, tint, intensity] of [
     [0, 2.47, -2.18, 0xffb763, 7],
     [-4.7, 2, 1.74, 0xff983b, 6],
@@ -351,6 +474,7 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
   ]) {
     const light = new T.PointLight(tint, intensity, 5.92, 1.67);
     light.position.set(x, y, z);
+    if (tint === 0x5efff3) mineralLight = light;
     world.add(light);
   }
   const dust = own(
@@ -372,27 +496,60 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
   world.add(dust);
   function syncOre() {
     deposits.forEach((o, i) => {
-      o.vein.visible = o.gleam.visible = mining.available(i);
+      o.vein.visible = o.gleam.visible = mining.available(index(i));
     });
   }
+  const doors = [
+    { x: 0, z: 3.74, edge: 4.03, width: 0.82, sign: 1, box: [0, 3.9, 1.85, 1.49, 0.51] },
+    // The cart requires an explicit interaction so holding north never skips a floor.
+    { x: 0, z: -2.16, manual: true, width: 0.83, sign: -1, box: [0, -3.1, 1.68, 1.72, 2.19] },
+  ];
+  const surface = { to: entrance.from, arrival: entrance.returnAt, label: '回山口', level: null };
+  function setFloor(next) {
+    level = next;
+    landmarks.forEach((group, i) => {
+      for (const mesh of group) mesh.visible = i === level - 1;
+    });
+    const [, light, body, floor, sunColor] = palettes[level - 1];
+    ground.material.color.set(floor);
+    sun.color.set(sunColor);
+    sky.color.set(sunColor);
+    mineralLight.color.set(light);
+    facets.color.set(light);
+    quartz.color.set(body);
+    dust.material.color.set(light);
+    for (const sprite of wisps) sprite.material.color.set(light);
+    for (const [i, group] of gardens.entries()) {
+      const size = 0.84 + ((level + i * 2) % 4) * 0.13 + (level === mining.floors ? 0.43 : 0);
+      for (const mesh of group) mesh.scale.y = size;
+      wisps[i].position.y = size * 0.79;
+    }
+    deposits.forEach((o, i) => o.place(...layouts[level - 1][i]));
+    Object.assign(
+      doors[0],
+      level === 1
+        ? { ...surface, label: '出矿洞' }
+        : { to: 'mine', level: level - 1, arrival: [0, -1.03, 0], label: '上行 · ' + (level - 1) + ' 层' },
+    );
+    Object.assign(
+      doors[1],
+      level === mining.floors
+        ? surface
+        : { to: 'mine', level: level + 1, arrival: [0, 2.71, 2], label: '下行 · ' + (level + 1) + ' 层' },
+    );
+    syncOre();
+  }
+  setFloor(1);
   return {
     world,
     indoor: true,
     objects: deposits,
     textures: [groundMap],
-    doors: [
-      {
-        x: 0,
-        z: 3.74,
-        edge: 4.03,
-        width: 0.82,
-        sign: 1,
-        to: entrance.from,
-        arrival: entrance.returnAt,
-        box: [0, 3.9, 1.85, 1.49, 0.51],
-        label: '出矿洞',
-      },
-    ],
+    doors,
+    setFloor,
+    get floorName() {
+      return level + ' 层 · ' + palettes[level - 1][0];
+    },
     lighting: syncOre,
     fov: (a) => Math.min(27, Math.max(21.7, 34 / a)),
     floor: (x, z) => (Math.abs(x) < 0.51 ? 0.111 : 0.013),
@@ -400,7 +557,7 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
       if (Math.abs(x) > 5.67 || z < -3.42 || z > 4.23 || (z > 3.5 && Math.abs(x) > 0.82)) return false;
       if (Math.abs(x) < 0.89 && z < -2.18) return false;
       for (const [a, b] of clusters) if (Math.abs(x - a) < 0.74 && Math.abs(z - b - 0.1) < 0.48) return false;
-      return !spots.some(([a, b]) => Math.hypot((x - a) / 0.87, (z - b) / 0.755) < 1);
+      return !layouts[level - 1].some(([a, b]) => Math.hypot((x - a) / 0.87, (z - b) / 0.755) < 1);
     },
     frame(t, running, x, z) {
       const cx = x * Math.max(0.055, 1 - camera.aspect * 0.62),
