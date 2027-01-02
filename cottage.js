@@ -4,7 +4,9 @@ export async function createInterior(
   furnish,
 ) {
   const florist = id === 'florist',
-    hall = id === 'hall';
+    hall = id === 'hall',
+    tea = id === 'teahouse',
+    woodshop = id === 'woodshop';
   const world = new T.Scene(),
     owned = new Set(),
     batches = new Map(),
@@ -152,6 +154,8 @@ export async function createInterior(
   const floor = await floorboards();
   if (florist) floor.color.setHex(0xf8ffed);
   if (hall) floor.color.setHex(0xd2c3c1);
+  if (tea) floor.color.setHex(0xcbbaa1);
+  if (woodshop) floor.color.setHex(0xca9e7e);
   await pause();
   function textile(red = false) {
     return surface(
@@ -367,6 +371,8 @@ export async function createInterior(
   if (florist || hall) {
     plaster.color.setHex(florist ? 0xd9ffe9 : 0xdce8ff);
   }
+  if (woodshop) plaster.color.setHex(0xb6d3e3);
+  if (tea) plaster.color.setHex(0xffc6c6);
   curtain.alphaTest = 0.5;
   const paneGlow = [];
   for (let x of [-2.54, 2.54]) {
@@ -378,7 +384,11 @@ export async function createInterior(
     cyl(beam, x, 3.23, -3.67, 0.072, 2.56, pi / 2);
     for (let i of [-1, 1]) {
       ball(brass, x + i * 1.26, 3.23, -3.67, 0.15, 0.15, 0.15);
-      add(plane, curtain, x + i * 0.83, 2.26, -3.65, 0.66, 1.93, 1, 0, i === 1 ? pi : 0);
+      if (woodshop || tea) {
+        for (let j = 0; j < 6; j++)
+          box(tea ? beam : oak, x + i * 0.56, 1.58 + 0.256 * j, -3.69, 1.09, 0.036, 0.067);
+        if (tea) box(0x8b3953, x + i * 0.55, 3.04, -3.62, 1.08, 0.45, 0.051);
+      } else add(plane, curtain, x + i * 0.83, 2.26, -3.65, 0.66, 1.93, 1, 0, i === 1 ? pi : 0);
     }
     paneGlow.push(glow(x, 2.24, -3.52, 4.15, 0xffdf89, 0.46));
   }
@@ -682,6 +692,8 @@ export async function createInterior(
   const room = furnish
     ? await furnish({
         id,
+        manageHome,
+        waymark: art.waymark,
         T,
         world,
         own,

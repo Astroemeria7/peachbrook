@@ -102,6 +102,7 @@ export async function createInterior({
     batches.clear();
   }
   const rock = own(new T.DodecahedronGeometry(0.5, 0)),
+    gates = [],
     animations = [];
   const group = (parent, x = 0, y = 0, z = 0) => {
     const p = new T.Group();
@@ -128,7 +129,9 @@ export async function createInterior({
   // The same ellipse determines water, grassy bank, reed beds and walking limits.
   const pitch = 9,
     half = pitch / 2,
-    boundary = half * 3;
+    boundary = half * 3,
+    front = 1.76,
+    gateWidth = 1.36;
   const rx = 5.72,
     rz = 3.78,
     centre = -0.48;
@@ -226,21 +229,11 @@ export async function createInterior({
     shade(x, z, 0.8, 0.55);
     block(x, z, 0.11, 0.11);
   }
-  function sign(x, z, w, title, y = 1.14) {
+  function sign(x, z, w, icon, y = 1.14, direction) {
     box(walnut, x, y * 0.5, z, 0.13, y, 0.13);
-    box(boards, x, y, z, w + 0.09, 0.61, 0.112);
-    const label = surface(
-      paint(258, 74, (c, B, O) => {
-        B(0, 0, 258, 74, '#e9ae59');
-        B(3, 3, 252, 68, '#543025');
-        c.font = 'bold 45px "Songti SC",serif';
-        c.textAlign = 'center';
-        c.fillStyle = '#ffedbd';
-        c.fillText(title, 129, 53);
-        for (const a of [12, 246]) O(a, 37, 4, 4, '#f9bf66');
-      }),
-    );
-    put(plane, label, x, y, z + 0.098, w, 0.55, 1, -0.12);
+    const label = surface(art.waymark(icon, direction), false, { alphaTest: 0.5 });
+    const size = direction ? w : 1.08;
+    put(plane, label, x, y, z + 0.098, size, direction ? w * 0.603 : size, 1, -0.16);
     block(x, z, 0.2, 0.14);
   }
   function fence(x, z, u, v) {
@@ -350,9 +343,9 @@ export async function createInterior({
   }
   await pause();
   if (!pond) {
-    shed(0, -7.92, 5.64, 2.96, 0xad3930, 0xffdea5, '花铃牛舍');
-    shed(-pitch, -7.69, 5.21, 2.41, 0xe5ad64, walnut, '麦穗鸡舍');
-    shed(pitch, -7.74, 5.28, 2.6, 0x458171, cream, '栗林猪舍');
+    shed(0, -7.92, 5.64, 2.96, 0xad3930, 0xffdea5, 'cow');
+    shed(-pitch, -7.69, 5.21, 2.41, 0xe5ad64, walnut, 'hen');
+    shed(pitch, -7.74, 5.28, 2.6, 0x458171, cream, 'pig');
     flush();
     // The wooden crossbar disappears when the pen is commissioned. A canopy marks a larger barn.
     for (const [k, x, z] of [
@@ -392,10 +385,8 @@ export async function createInterior({
     for (const y of [0.32, 1.7, 3.56]) cyl(iron, half, y, -8.45, 1.7, 0.09);
     put(own(new T.ConeGeometry(0.96, 0.92, 16)), slate, half, 4.11, -8.45, 1, 1, 1);
     block(half, -8.45, 1.65, 1.65);
+    const gate = gateWidth;
     for (const s of [-1, 1]) {
-      // Keep the main promenade clear, with a wide entry into each paddock.
-      const front = 1.76,
-        gate = 1.76;
       for (const edge of [half, boundary]) fence(edge * s, -7.48, edge * s, front);
       tree((boundary + 0.16) * s, -5.34, 5.09, true);
       bale(s * 3.54, -4.98);
@@ -406,7 +397,55 @@ export async function createInterior({
       fence(s * (pitch + gate), front, s * boundary, front);
       fence(s * gate, front, s * half, front);
     }
-    sign(3.21, 5.42, 1.86, '↓ 菜地');
+    // Each barn forms the centre of its own rear fence. The three gates
+    // hinge inward, leaving the east-west public path completely clear.
+    for (const [x, wall] of [
+      [-pitch, 2.55],
+      [0, 2.78],
+      [pitch, 2.6],
+    ]) {
+      for (const side of [-1, 1]) {
+        fence(x + side * wall, -5.98, x + side * half, -5.98);
+        const u = x + side * gate;
+        box(walnut, u, 0.61, front, 0.19, 1.22, 0.19);
+        box(gold, u, 1.18, front, 0.23, 0.09, 0.23);
+        box(cream, u, 1.26, front, 0.16, 0.09, 0.16);
+      }
+      flush();
+      const leaves = [-1, 1].map((side) => {
+        const leaf = group(world, x + side * gate, 0, front);
+        for (const y of [0.24, 0.86]) box(0xca8148, -side * 0.69, y, 0, 1.27, 0.129, 0.11);
+        for (const u of [0.17, 0.69, 1.23]) box(0xf0b56e, -side * u, 0.553, 0, 0.115, 0.83, 0.113);
+        box(0x9b522e, -side * 0.7, 0.54, 0.081, 1.2, 0.091, 0.065, 0, 0, -side * 0.48);
+        for (const y of [0.24, 0.86]) {
+          box(iron, -side * 0.17, y, 0.083, 0.33, 0.077, 0.058);
+          box(gold, -side * 0.25, y, 0.123, 0.05, 0.05, 0.03);
+        }
+        box(iron, -side * 1.24, 0.84, 0.088, 0.193, 0.157, 0.08);
+        flush(leaf);
+        return leaf;
+      });
+      const state = { x, angle: 0 };
+      gates.push(state);
+      let progress = 0,
+        previous = 0,
+        open = false;
+      animations.push((t) => {
+        const dx = abs(pasture.player.x - pasture.north.x - x);
+        const dz = pasture.player.z - pasture.north.z - front;
+        const dt = Math.min(0.08, Math.max(0, t - previous));
+        previous = t;
+        // Start before a sprint reaches the threshold. Keep a larger safety
+        // zone on the inside until the player clears both swinging panels.
+        if (dx < 2.39 && dz < 1.67 && dz > -2.95) open = true;
+        else if (dx > 2.63 || dz > 1.94 || dz < -3.16) open = false;
+        progress = T.MathUtils.clamp(progress + dt * (open ? 4.25 : -2.15), 0, 1);
+        state.angle = T.MathUtils.smoothstep(progress, 0, 1) * 1.55;
+        leaves[0].rotation.y = state.angle;
+        leaves[1].rotation.y = -state.angle;
+      });
+    }
+    sign(3.21, 5.42, 1.86, 'field', 1.14, 'down');
     for (const x of [-half, half])
       for (let i = 0; i < 12; i++) patch(x + range(-0.24, 0.24), range(-5.1, 1.64), range(0.33, 0.7));
     for (const [x, z] of [
@@ -438,10 +477,10 @@ export async function createInterior({
   if (pond) {
     lantern(-8.13, -5.02);
     lantern(-5.87, -5.03);
-    sign(-9.23, -5.04, 1.74, '↑ 回农场');
+    sign(-9.23, -5.04, 1.74, 'home', 1.14, 'up');
     fence(-10.4, -5.46, -8.04, -5.46);
     fence(-5.91, -5.46, 9.96, -5.46);
-    shed(6.99, -4.08, 3.68, 2.03, 0xd09c64, walnut, '荷风水车');
+    shed(6.99, -4.08, 3.68, 2.03, 0xd09c64, walnut, 'fish');
     tree(-4.03, -5.71, 5.76, true);
     tree(2.41, -5.83, 4.93);
     tree(-10.54, 1.68, 5.54, true);
@@ -523,8 +562,6 @@ export async function createInterior({
     }
     lantern(-6.11, 0.68);
     lantern(1.19, 3.57);
-    sign(-7.015, 0.86, 1.46, '投喂台');
-    sign(-1.36, 3.72, 1.46, '投喂台');
     for (const [a, b] of [
       [-2.94, -2.21],
       [3.21, 1.04],
@@ -881,12 +918,12 @@ export async function createInterior({
     }
     animal(0, -2.3, -3.21);
     animal(1, 2.03, -1.09);
-    animal(2, 6.87, -0.33);
+    animal(2, 6.61, -1.13);
     animal(3, 11.31, -2.82);
-    animal(4, -2.05, -0.25);
+    animal(4, -2.31, -1.01);
     animal(5, 1.85, -3.91);
     animal(6, 7.46, -3.53);
-    animal(7, 10.61, 0.04);
+    animal(7, 11.03, -1.02);
   }
   const petals = own(
     new T.InstancedMesh(plane, own(new T.MeshBasicMaterial({ color: 0xffceb9, side: T.DoubleSide })), 128),
@@ -997,6 +1034,15 @@ export async function createInterior({
     walk(x, z) {
       if (abs(x) > (pond ? 9.97 : boundary - 0.34) || z < (pond ? -5.8 : -5.96) || z > 6.1) return false;
       if (pond && radius(x, z) < 1.069 && !dock(x, z)) return false;
+      for (const gate of gates) {
+        const u = gateWidth - abs(x - gate.x),
+          v = front - z;
+        if (u < -0.24 || v < -0.24 || v > 1.59) continue;
+        const a = cos(gate.angle),
+          b = sin(gate.angle);
+        const along = T.MathUtils.clamp(u * a + v * b, 0, 1.3);
+        if ((u - a * along) ** 2 + (v - b * along) ** 2 < 0.052) return false;
+      }
 
       return !barriers.some(([a, b, w, d]) => abs(x - a) < w && abs(z - b) < d);
     },

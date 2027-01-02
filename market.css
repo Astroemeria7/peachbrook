@@ -38,7 +38,7 @@
 #market::backdrop {
   background: #21101a40;
 }
-#market[data-kind='florist'] {
+#market:is([data-kind='florist'], [data-kind='teahouse']) {
   --accent: #246c60;
   --deep: #12483e;
   margin: auto auto auto 4vw;
@@ -292,7 +292,7 @@ body:has(#market[open]) footer {
     margin: auto 3vw 3vh auto;
     width: 285px;
   }
-  #market[data-page='chat'][data-kind='florist'] {
+  #market[data-page='chat']:is([data-kind='florist'], [data-kind='teahouse']) {
     margin: auto auto 3vh 3vw;
   }
 }
@@ -851,4 +851,13 @@ body:has(#market[open]) footer {
 }
 #market .installed b {
   color: #346851;
+}
+
+#market[data-kind='woodshop'] {
+  --accent: #4f6981;
+  --deep: #2b415a;
+}
+#market[data-kind='teahouse'] {
+  --accent: #9f4960;
+  --deep: #66334c;
 }

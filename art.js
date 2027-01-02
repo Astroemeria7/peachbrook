@@ -73,7 +73,7 @@ async function loadArt() {
     [431, 841, 383, 373, 113],
     [889, 818, 324, 406, 112],
   ].map((a) => frame(items, ...a));
-  return { plants, objects };
+  return { plants, objects, waymark };
 }
 // Organic flagstones with individual bevels and weathered seams.
 function terrain() {
@@ -287,6 +287,120 @@ function lace() {
         let u = x + r(-37, 37),
           v = y + r(-36, 36);
         O(u, v, r(2, 9), r(3, 10), '#fff');
+      }
+    }
+  });
+}
+
+// Small hand-drawn medallions. Signposts use the same symbols as shop fronts.
+function waymark(icon, direction = '') {
+  const wide = !!direction;
+  const w = wide ? 212 : 128,
+    paper = '#fff1c7',
+    ink = '#432936',
+    gold = '#f5be55',
+    pink = '#ff93a1',
+    leaf = '#88ca65';
+  const color =
+    {
+      bakery: '#953c32',
+      florist: '#196446',
+      woodshop: '#33536d',
+      teahouse: '#74335a',
+      hall: '#284971',
+      fish: '#245774',
+      cow: '#466746',
+      pig: '#794053',
+      hen: '#8e4625',
+      home: '#375550',
+    }[icon] ?? '#395446';
+  return paint(w, 128, (c, B, O, P) => {
+    if (wide) {
+      B(0, 0, w, 128, ink);
+      B(4, 4, w - 8, 120, gold);
+      B(8, 8, w - 16, 112, color);
+      c.save();
+      c.translate(160, 64);
+      c.rotate({ up: 0, down: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[direction]);
+      P([-34, 0, 0, -40, 34, 0, 14, 0, 14, 36, -14, 36, -14, 0], paper);
+      c.restore();
+    } else {
+      O(64, 64, 64, 64, ink);
+      O(64, 64, 60, 60, gold);
+      O(64, 64, 55, 55, color);
+    }
+    function tilt(x, y, a, draw) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      draw();
+      c.restore();
+    }
+    if (icon === 'bakery') {
+      tilt(64, 64, -0.46, () => {
+        O(0, 4, 50, 28, '#923a22');
+        O(0, 0, 50, 27, gold);
+        O(0, -6, 45, 19, '#ffda82');
+        for (const i of [-1, 0, 1]) tilt(i * 20, -7, -0.36, () => O(0, 0, 5, 16, '#bc5d27'));
+      });
+    } else if (icon === 'florist') {
+      for (let j = 0; j < 6; j++) {
+        const a = (j * Math.PI) / 3;
+        O(64 + 26 * sin(a), 64 + 26 * cos(a), 18, 18, j % 2 ? pink : paper);
+      }
+      O(64, 64, 19, 19, '#b85b37');
+      O(64, 64, 14, 14, gold);
+    } else if (icon === 'woodshop') {
+      tilt(62, 67, 0.76, () => {
+        B(-9, -28, 18, 78, ink);
+        B(-6, -24, 12, 71, gold);
+        P([-36, -39, 18, -39, 36, -24, 16, -27, 9, -17, -36, -17], paper);
+        B(-34, -40, 9, 24, '#e29c46');
+      });
+    } else if (icon === 'teahouse') {
+      O(91, 73, 20, 18, paper);
+      O(91, 73, 12, 10, color);
+      B(28, 56, 62, 17, paper);
+      O(59, 69, 31, 24, paper);
+      O(59, 56, 31, 9, paper);
+      O(59, 56, 25, 6, '#ad6334');
+      O(62, 96, 38, 4, gold);
+      for (const x of [49, 68]) for (let j = 0; j < 17; j++) O(x + 3 * sin(j * 0.36), 25 + j, 3, 3, paper);
+    } else if (icon === 'hall') {
+      P([17, 48, 64, 21, 111, 48], paper);
+      B(24, 51, 80, 6, gold);
+      for (const x of [31, 57, 83]) B(x, 60, 13, 28, paper);
+      B(22, 91, 84, 8, paper);
+    } else if (icon === 'fish') {
+      P([76, 64, 108, 36, 108, 92], gold);
+      O(53, 64, 36, 24, paper);
+      O(38, 60, 6, 6, ink);
+      O(58, 67, 9, 9, gold);
+      for (const x of [38, 63, 88]) O(x, 97, 15, 4, '#81e0f6');
+    } else if (icon === 'home') {
+      B(35, 53, 58, 47, paper);
+      B(55, 70, 18, 30, ink);
+      P([15, 58, 64, 20, 113, 58], gold);
+    } else if (icon === 'field') {
+      for (const x of [42, 63, 86]) tilt(x, 42, (x - 64) / 23, () => O(0, 0, 12, 23, leaf));
+      P([37, 62, 65, 110, 92, 62], paper);
+      O(64, 68, 29, 20, paper);
+    } else {
+      const pig = icon === 'pig',
+        hen = icon === 'hen';
+      if (hen) for (const x of [51, 64, 77]) O(x, 33, 10, 12, '#ee4336');
+      for (const s of [-1, 1])
+        if (!hen) {
+          O(64 + s * 33, 43, 15, 13, pig ? pink : ink);
+          if (!pig) P([64 + s * 28, 39, 64 + s * 26, 19, 64 + s * 12, 37], gold);
+        }
+      O(64, 66, 36, 35, pig ? pink : paper);
+      if (icon === 'cow') O(47, 49, 15, 12, ink);
+      for (const x of [48, 80]) O(x, 63, 5, 7, ink);
+      if (hen) P([49, 73, 79, 73, 64, 89], gold);
+      else {
+        O(64, 84, 23, 14, pig ? '#f05e71' : pink);
+        for (const x of [56, 72]) O(x, 84, 3, 5, ink);
       }
     }
   });

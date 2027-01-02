@@ -432,27 +432,17 @@ async function begin() {
   lantern(3.28, -1.78, 1.68);
   lantern(-6.41, 1.6, 1.46);
   // Two waymarked lanes continue past the house and the vegetable beds.
-  function trailSign(x, z, label, north = null) {
-    box(boards, x, 0.67, z, 0.125, 1.34, 0.125);
-    box(oak, x, 1.18, z, 1.63, 0.57, 0.12);
-    const mark = cardMat(
-      paint(234, 79, (c, B, O, P) => {
-        B(0, 0, 234, 79, '#562c1b');
-        B(3, 3, 228, 73, '#edb75c');
-        B(6, 6, 222, 67, north ? '#35594a' : '#245567');
-        c.fillStyle = '#fff1be';
-        c.font = 'bold 46px "Songti SC",serif';
-        c.textAlign = 'center';
-        c.fillText((north === null ? '' : north ? '↑ ' : '↓ ') + label, 117, 55);
-      }),
-    );
-    place(plane, mark, x, 1.18, z + 0.098, 1.58, 0.534, 1, -0.16);
+  function trailSign(x, z, icon, direction) {
+    box(boards, x, 0.64, z, 0.125, 1.28, 0.125);
+    const mark = cardMat(art.waymark(icon, direction));
+    if (direction) box(oak, x, 1.18, z, 1.65, 0.99, 0.12);
+    place(plane, mark, x, 1.18, z + 0.098, direction ? 1.61 : 1.08, direction ? 0.97 : 1.08, 1, -0.16);
     for (const dx of [-0.56, 0.56]) card(daisy, x + dx, z + 0.04, 0.74, 0.46);
     solids.push([x, z, 0.12, 0.11]);
   }
-  trailSign(-3.62, 1.34, '农场经营');
-  trailSign(2.15, -3.12, '畜牧场', true);
-  trailSign(3.49, 5.13, '鱼塘', false);
+  trailSign(-3.62, 1.34, 'field');
+  trailSign(2.15, -3.12, 'cow', 'up');
+  trailSign(3.49, 5.13, 'fish', 'down');
   // Reflect meshes in the water plane. Only the rippling UVs change when the camera rests.
   const mirror = new T.PerspectiveCamera(),
     reflection = new T.WebGLRenderTarget(512, 288);
@@ -605,7 +595,7 @@ async function begin() {
     let s = JSON.parse(localStorage.getItem(saveKey));
     if (Array.isArray(s?.p) && s.p.length === 20) {
       if (Number.isSafeInteger(s.day) && s.day > 0) day = s.day;
-      for (const shop of ['bakery', 'florist']) if (s.deliveries?.[shop] === day) deliveries[shop] = day;
+      for (const shop of PeachMarket.shopIds) if (s.deliveries?.[shop] === day) deliveries[shop] = day;
       if (Number.isFinite(s.minutes) && s.minutes >= 0 && s.minutes < 1440) minutes = s.minutes;
       if (Number.isSafeInteger(s.coins) && s.coins >= 0) coins = s.coins;
       look = s.look === 'straw' ? 'straw' : 'silver';
@@ -1513,7 +1503,7 @@ void main(){
         return;
       }
       let x = [-11.1, -9.55, -6.75, -7.19][i] + 0.49 * sin(t * 0.52 + i * 2.03),
-        z = [-2.51, 0.16, -3.51, -0.79][i] + 0.42 * cos(t * 0.63 + i * 4);
+        z = [-2.51, -0.72, -3.51, -0.92][i] + 0.42 * cos(t * 0.63 + i * 4);
       const since = t - petted;
       const height = PeachFlock.adult(i, bird) ? 0.68 : 0.37 + bird.careDays * 0.055;
       h.material = height < 0.68 ? props[1] : i === 1 ? goldenHen : props[i % 3];
@@ -1543,6 +1533,7 @@ void main(){
   }
   const pasture = {
     north,
+    player: p,
     hens,
     updateHens,
     loveBadge,
@@ -1722,7 +1713,7 @@ void main(){
         box: [9.36, -0.1, 1.58, 2.45, 1.16],
         label: '进镇',
         to: 'town',
-        arrival: [-10.48, 0, 1],
+        arrival: [-25.48, 0, 1],
         preload: 6.1,
       },
     ],
@@ -1746,20 +1737,22 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=7' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=8' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=3' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=4' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=4' + suffix);
+  const valley = (suffix) => import('./valley.js?v=5' + suffix);
   const scenes = {
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=2' + suffix), parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=3' + suffix), parent: 'farm' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },
+    woodshop: { load: shop, parent: 'town' },
+    teahouse: { load: shop, parent: 'town' },
   };
   const roomIds = Object.keys(scenes);
   const trackFor = (id) => scenes[id]?.track ?? (scenes[id]?.parent === 'town' ? 'cottage' : id);

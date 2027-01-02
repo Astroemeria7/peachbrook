@@ -1,6 +1,10 @@
 // Shop prices are in whole G. Inventory keys remain stable across save versions.
 const PeachMarket = (() => {
   const goods = {
+    cup: { name: '榉木杯', buy: 16, sell: 9 },
+    duck: { name: '木雕小鸭', buy: 28, sell: 17 },
+    tea: { name: '桂花茶', buy: 9, sell: 5 },
+    cake: { name: '红豆团子', buy: 15, sell: 9 },
     turnip: { name: '萝卜', sell: 10 },
     egg: { name: '鸡蛋', sell: 12 },
     milk: { name: '鲜奶', sell: 16 },
@@ -49,6 +53,40 @@ const PeachMarket = (() => {
         '闻到了吗？是窗下那盆风信子，昨晚才开的。',
         '麦穗总在第一炉面包出炉时来换花，那时街上还很安静。',
         '萝卜开的小白花也很可爱。下回我想试试用它扎花束。',
+      ],
+    },
+    woodshop: {
+      name: '松果木工坊',
+      keeper: '松伯',
+      stock: ['cup', 'duck'],
+      hello: '新刨的木头还有股松香。想给家里添点什么？',
+      lines: [
+        '右边桌上的小屋是我做的模型。点一下就能选家具。',
+        '桥边那只铜兔，以前可是我爹刻的木头兔。',
+        '茶屋的桂花茶，放进榉木杯里会多一点甜。',
+      ],
+      orders: [
+        ['copper', 2, 17, '新柜门的铰链', '两块铜矿，够打一对铰链。'],
+        ['tea', 1, 15, '午后歇工', '帮我带杯桂花茶，手里的活快做完了。'],
+        ['egg', 1, 17, '木工的便当', '想给便当添一只煮鸡蛋。'],
+        ['cake', 1, 21, '给徒弟的点心', '徒弟想吃茶屋的红豆团子。'],
+      ],
+    },
+    teahouse: {
+      name: '云岚茶屋',
+      keeper: '阿茗',
+      stock: ['tea', 'cake'],
+      hello: '刚温好的茶，坐下来歇歇吧。',
+      lines: [
+        '我喜欢把桂花晒在竹匾上，香气能飘到花舍。',
+        '小石鱼吐出第十串水珠时，刚好可以出汤。',
+        '松伯刻的小鸭子，是店里最受欢迎的茶宠。',
+      ],
+      orders: [
+        ['milk', 1, 23, '鲜奶煮茶', '来一份鲜奶，今天试试奶茶。'],
+        ['cup', 1, 22, '新客的茶杯', '请松伯挑一只顺手的榉木杯。'],
+        ['daisy', 2, 18, '茶席上的春光', '两枝雏菊正好装点茶席。'],
+        ['duck', 1, 35, '木雕茶宠', '想在茶盘旁放一只木雕小鸭。'],
       ],
     },
   };
@@ -118,6 +156,10 @@ const PeachMarket = (() => {
   }
   // Small hand-drawn shop signs and inventory illustrations, no external requests.
   const drawings = {
+    cup: '<path d="M21 10Q36 8 27 21L22 22" fill="none" stroke-width="3"/><path d="M4 8H23L21 26Q14 30 6 26Z" fill="#ca884b"/><ellipse cx="13.5" cy="8" rx="9.5" ry="4" fill="#f7ce86"/><path d="M9 15L10 24M17 16V20" fill="none"/>',
+    duck: '<path d="M3 15Q11 21 15 15C11 3 26 2 26 12L31 14L26 16Q30 28 13 27Q3 27 3 15Z" fill="#ffbb43"/><circle cx="22" cy="10" r="1.5"/><ellipse cx="13" cy="21" rx="6" ry="3" fill="#e99526"/>',
+    tea: '<path d="M5 14Q7 33 24 25L28 14" fill="#b1dcc0"/><ellipse cx="16.5" cy="14" rx="11.5" ry="4" fill="#bd7a34"/><path d="M13 8Q10 5 13 2M19 8Q22 5 19 2" fill="none"/>',
+    cake: '<ellipse cx="16" cy="23" rx="14" ry="5" fill="#dda45a"/><circle cx="10" cy="18" r="7" fill="#e79089"/><circle cx="22" cy="18" r="7" fill="#ecabc1"/><circle cx="16" cy="9" r="7" fill="#ffe4cd"/><path d="M14 7Q16 3 19 7" fill="#962f3a"/>',
     milk: '<path fill="#fff8de" d="M11 5H21V10L25 16V28Q16 31 7 28V16L11 10Z"/><path fill="#b5e8e3" d="M7 17H25V25H7Z"/><path d="M10 3H22V7H10Z" fill="#d6583d"/><path fill="#38888d" d="M16 17Q9 24 16 24Q23 24 16 17Z"/>',
     truffle:
       '<path fill="#624033" d="M3 19L6 10L13 6L21 5L28 12L30 20L24 27L13 28L5 25Z"/><path d="M9 12L14 10L17 14L14 18L9 17ZM17 19L23 15L26 21L20 25ZM9 21L13 20L16 25L11 26ZM19 9L22 8L25 12L21 14Z" fill="#af754c"/>',
@@ -815,14 +857,16 @@ const PeachMarket = (() => {
         cottage: [79, 98, '农舍'],
         pond: [130, 218, '荷风鱼塘'],
         town: [249, 130, '溪桥镇'],
-        hall: [268, 42, '公所'],
-        bakery: [219, 86, '面包房'],
-        florist: [298, 86, '花舍'],
+        hall: [249, 91, '公所'],
+        bakery: [215, 25, '面包房'],
+        woodshop: [228, 58, '木工坊'],
+        florist: [266, 166, '花舍'],
+        teahouse: [290, 203, '茶屋'],
       };
       const panel = document.createElement('div');
       panel.className = 'atlas';
       panel.innerHTML =
-        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L298 86M249 130L268 42M249 130L219 86" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
+        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L215 25" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
         Object.entries(places)
           .map(
             ([id, [x, y, label]]) =>
@@ -846,7 +890,7 @@ const PeachMarket = (() => {
         pond: '西岸、南岸栈桥可养鱼。沿西岸向北回农场。',
         ranch: '左鸡舍 · 中牛舍 · 右猪舍，南边是菜地。',
         cottage: '在「经营 → 农舍」扩建和添置家具，沿红毯出门。',
-        town: '向左过桥回农场。',
+        town: '从西向东 · 面包房、木工坊、公所、花舍、茶屋',
         mine: '沿铁轨向下回农场。',
       };
       receipt.textContent = hints[here] || '沿地毯向下出门。';
@@ -1042,6 +1086,7 @@ const PeachMarket = (() => {
   }
   return {
     create,
+    shopIds: Object.keys(stores),
     inventory,
     quote,
     exchange,
