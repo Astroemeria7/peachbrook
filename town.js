@@ -800,8 +800,21 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   await pause();
   // Instanced townspeople with breathing, blinking and a greeting gesture.
   const people = [];
-  function resident(name, x, z, color, hair, baker, lines) {
-    const person = { x, z, color, hair, baker, wave: -10 };
+  function resident(name, x, z, color, hair, baker, lines, service) {
+    const person = {
+      name,
+      service,
+      x,
+      z,
+      color,
+      hair,
+      baker,
+      wave: -10,
+      chat() {
+        person.wave = performance.now() * 0.001;
+        speak(person, name, lines[line++ % lines.length]);
+      },
+    };
     people.push(person);
     shade(x, z, 1.25, 0.81);
     block(x, z, 0.36, 0.29);
@@ -809,27 +822,36 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     objects.push({
       person,
       box: [x, z, 0.71, 0.46, baker ? 1.91 : 1.53],
-      label: '交谈',
-      use() {
-        person.wave = performance.now() * 0.001;
-        speak(person, name, lines[line++ % lines.length]);
-      },
+      label: service ? name + (service === 'land' ? ' · 开垦' : ' · 买动物') : '交谈',
+      use: person.chat,
     });
   }
   resident('阿栗', -7.11, -1.855, 0xcd5944, 0x703624, true, [
     '今天第一炉面包刚出炉，还是热的。',
     '沿着西边的木桥走，就能回到你的牧场。',
   ]);
-  resident('小芹', 7.283, -1.815, teal, 0x553327, false, [
-    '要不要看看今年第一束雏菊？',
-    '傍晚来广场吧，灯光落在水里特别好看。',
-  ]);
-  resident('禾叔', -4.217, 2.735, 0x49658e, 0x62433a, false, [
-    '今年的苹果长得好，连小鸟也惦记着。',
-    '听说桥那头的萝卜又要丰收了。',
-  ]);
+  resident(
+    '小芹',
+    7.283,
+    -1.815,
+    teal,
+    0x553327,
+    false,
+    ['先请松伯把棚修好，我就能把小动物送去啦。', '傍晚来广场吧，灯光落在水里特别好看。'],
+    'livestock',
+  );
+  resident(
+    '禾叔',
+    -4.217,
+    2.735,
+    0x49658e,
+    0x62433a,
+    false,
+    ['今年的苹果长得好，连小鸟也惦记着。', '一块地能种九棵萝卜。想先开哪块，你挑吧。'],
+    'land',
+  );
   resident('桃子', -18.58, -1.74, 0xdc7935, 0x753632, false, [
-    '要找木工坊？看那堆圆木上方的小锤子。',
+    '找松伯的话，认准门口堆着圆木的那家。',
     '我把最大的苹果留给守桥的铜兔了。',
   ]);
   resident('阿舟', 18.52, 1.71, 0x456578, 0x3d2943, false, [

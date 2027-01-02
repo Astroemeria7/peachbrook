@@ -3,6 +3,8 @@ export async function createInterior(
   { pause, T, camera, paint, tex, aura, art, say, report, manageHome, foliage, id, entrance, barn },
   furnish,
 ) {
+  const extension = barn?.extraDepth ?? 0,
+    mid = extension / 2;
   const florist = id === 'florist',
     hall = id === 'hall',
     tea = id === 'teahouse',
@@ -96,14 +98,16 @@ export async function createInterior(
   }
   // Wide, staggered floorboards, end grain, hand-forged nails and occlusion at the skirting.
   async function floorboards() {
+    const boardCount = 17 + extension * 2,
+      pixelsHigh = boardCount * 32;
     let c, B, O;
-    const canvas = paint(896, 544, (context, rect, oval) => {
+    const canvas = paint(896, pixelsHigh, (context, rect, oval) => {
       c = context;
       B = rect;
       O = oval;
     });
-    B(0, 0, 896, 544, '#4c2721');
-    for (let j = 0; j < 17; j++) {
+    B(0, 0, 896, pixelsHigh, '#4c2721');
+    for (let j = 0; j < boardCount; j++) {
       if (j % 3 === 0) await pause();
       for (let i = -1; i < 5; i++) {
         let x = i * 224 + ((j * 137) % 224),
@@ -135,9 +139,9 @@ export async function createInterior(
       }
     }
     await pause();
-    grain(c, 896, 544, 64000);
+    grain(c, 896, pixelsHigh, 64000);
     for (let axis of [true, false]) {
-      const g = c.createLinearGradient(0, 0, axis ? 896 : 0, axis ? 0 : 544);
+      const g = c.createLinearGradient(0, 0, axis ? 896 : 0, axis ? 0 : pixelsHigh);
       for (let [a, v] of [
         [0, 0.8],
         [0.035, 0.4],
@@ -147,7 +151,7 @@ export async function createInterior(
         [1, 0.8],
       ])
         g.addColorStop(a, 'rgba(43,13,28,' + v + ')');
-      B(0, 0, 896, 544, g);
+      B(0, 0, 896, pixelsHigh, g);
     }
     return surface(canvas);
   }
@@ -247,9 +251,9 @@ export async function createInterior(
     }),
   );
   await pause();
-  box(edge, 0, -0.36, 0, 14.48, 0.6, 8.93);
-  box(wood, 0, -0.16, 0, 14.4, 0.23, 8.85);
-  flat(floor, 0, 0, 14, 8.5, 0);
+  box(edge, 0, -0.36, mid, 14.48, 0.6, 8.93 + extension);
+  box(wood, 0, -0.16, mid, 14.4, 0.23, 8.85 + extension);
+  flat(floor, 0, mid, 14, 8.5 + extension, 0);
   box(plaster, 0, 1.82, -4.36, 14.22, 3.71, 0.28);
   box(pine, 0, 0.56, -4.19, 14, 1.15, 0.19);
   for (let i = -20; i <= 20; i++) box(beam, i * 0.34, 0.55, -4.068, 0.026, 1.03, 0.036);
@@ -263,7 +267,7 @@ export async function createInterior(
   }
   for (let s of [-1, 1]) {
     const spans = furnish
-      ? [[0, 8.5]]
+      ? [[mid, 8.5 + extension]]
       : [
           [-2.15, 4.2],
           [3.25, 2],
@@ -279,17 +283,17 @@ export async function createInterior(
     }
     box(plaster, s * 7.09, 2.21, -2.87, 0.23, 2.04, 2.67);
     box(beam, s * 7.09, 3.28, -2.87, 0.31, 0.18, 2.7);
-    for (let z of [-1.53, furnish ? 1.1 : 2.25, 4.24]) {
+    for (let z of [-1.53, furnish ? 1.1 + mid : 2.25, 4.24 + extension]) {
       const h = z < 0 ? 3.52 : 1.46;
       box(beam, s * 7.08, h / 2, z, 0.4, h, 0.4);
       box(oak, s * 7.08, h, z, 0.47, 0.14, 0.47);
     }
-    box(beam, s * 4, 0.16, 4.26, 6.15, 0.37, 0.3);
-    box(oak, s * 4, 0.37, 4.26, 6.18, 0.08, 0.32);
-    box(beam, s * 1.03, 0.4, 4.25, 0.33, 0.8, 0.36);
-    box(honey, s * 1.03, 0.81, 4.25, 0.41, 0.09, 0.41);
+    box(beam, s * 4, 0.16, 4.26 + extension, 6.15, 0.37, 0.3);
+    box(oak, s * 4, 0.37, 4.26 + extension, 6.18, 0.08, 0.32);
+    box(beam, s * 1.03, 0.4, 4.25 + extension, 0.33, 0.8, 0.36);
+    box(honey, s * 1.03, 0.81, 4.25 + extension, 0.41, 0.09, 0.41);
   }
-  box(oak, 0, -0.015, 4.33, 1.84, 0.12, 0.51);
+  box(oak, 0, -0.015, 4.33 + extension, 1.84, 0.12, 0.51);
   if (!barn) rug(scarlet, 0, 3.43, 1.65, 1.14);
 
   const lampGlass = basic({ color: 0xffebac });
@@ -372,6 +376,7 @@ export async function createInterior(
   if (florist || hall) {
     plaster.color.setHex(florist ? 0xd9ffe9 : 0xdce8ff);
   }
+  if (barn) plaster.color.setHex(barn.wall);
   if (woodshop) plaster.color.setHex(0xb6d3e3);
   if (tea) plaster.color.setHex(0xffc6c6);
   curtain.alphaTest = 0.5;
@@ -687,7 +692,7 @@ export async function createInterior(
         { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看', use: () => say('灶台上温着一壶桃花茶') },
         {
           box: [5.69, 2.85, 1.87, 1.02, 1.14],
-          label: '布置农舍',
+          label: '查看农舍',
           use: manageHome,
         },
       ],
@@ -749,8 +754,8 @@ export async function createInterior(
       })
     : await home();
   for (let s of [-1, 1]) {
-    lamp(s * 7.08, 1.53, furnish ? 1.1 : 2.25, 1.12);
-    pot(s * 7.06, 1.53, 4.24, 0.44, jade, 2);
+    lamp(s * 7.08, 1.53, furnish ? 1.1 + mid : 2.25, 1.12);
+    pot(s * 7.06, 1.53, 4.24 + extension, 0.44, jade, 2);
   }
   await pause();
   function flush() {
@@ -954,11 +959,13 @@ export async function createInterior(
     return l;
   }
   const hearth = light(...room.focus);
-  const lights = [
-    light(3.27, 1.83, -2.98, 0xffad53, 5.5),
-    light(6.12, 1.72, 2.52, 0xffa545, 4.6),
-    light(-2.65, 2.73, 1.02, 0xffbc67, 6),
-  ];
+  const lights = room.lamps
+    ? room.lamps.map((args) => light(...args))
+    : [
+        light(3.27, 1.83, -2.98, 0xffad53, 5.5),
+        light(6.12, 1.72, 2.52, 0xffa545, 4.6),
+        light(-2.65, 2.73, 1.02, 0xffbc67, 6),
+      ];
   const dust = own(
     new T.InstancedMesh(
       plane,
@@ -996,7 +1003,7 @@ export async function createInterior(
     const follow = Math.max(0.04, 1 - camera.aspect * 0.63);
     const pan = x > 0 ? level >= 1 : level >= 2;
     const cx = x * follow + (pan ? (1 - follow) * Math.sign(x) * Math.max(0, Math.abs(x) - 3.6) : 0),
-      cz = 0.12 + z * 0.083;
+      cz = 0.12 + mid + (z - mid) * (barn ? 0.145 : 0.083);
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
     if (!furnish) {
@@ -1028,11 +1035,11 @@ export async function createInterior(
     doors: [
       {
         x: 0,
-        z: 3.53,
+        z: 3.53 + extension,
         width: 0.78,
-        edge: 3.81,
+        edge: 3.81 + extension,
         sign: 1,
-        box: [0, 3.65, 1.86, 1.51, 0.12],
+        box: [0, 3.65 + extension, 1.86, 1.51, 0.12],
         label: '出门',
         to: entrance.from,
         arrival: entrance.returnAt,
@@ -1043,7 +1050,7 @@ export async function createInterior(
     help: room.help,
     objects: room.objects,
     indoor: true,
-    fov: (a) => Math.min(26, Math.max(21.7, 35.4 / a)),
+    fov: (a) => Math.min(26, Math.max(barn ? 23.9 : 21.7, 35.4 / a)),
     floor: () => 0.032,
     walk: (x, z) =>
       (Math.abs(x) < 6.61 ||
@@ -1051,8 +1058,8 @@ export async function createInterior(
           Math.abs(x) < 12.59 &&
           (Math.abs(x) > 7.54 || (z > 0.34 && z < 1.91)))) &&
       z > -3.71 &&
-      z < 4 &&
-      (z < 3.67 || Math.abs(x) < 0.79) &&
+      z < 4 + extension &&
+      (z < 3.67 + extension || Math.abs(x) < 0.79) &&
       !solid.some((box) => box[4].visible && overlaps(box, x, z)),
     dispose() {
       world.clear();

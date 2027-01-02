@@ -106,7 +106,14 @@ async function begin() {
   }
   const meadow = new T.Mesh(plane, new T.MeshLambertMaterial({ map: tex(grassCanvas, true) }));
   meadow.rotation.x = -Math.PI / 2;
-  meadow.scale.set(32, 32, 1);
+  // Continue the meadow past the western and southern tree line without
+  // allocating a larger ground texture or another draw call.
+  const turf = meadow.material.map;
+  turf.wrapS = turf.wrapT = T.MirroredRepeatWrapping;
+  turf.repeat.set(1.25, 1.25);
+  turf.offset.set(-0.25, -0.25);
+  meadow.scale.set(40, 40, 1);
+  meadow.position.set(-4, 0, 4);
   meadow.receiveShadow = true;
   scene.add(meadow);
   const aura = tex(
@@ -259,20 +266,21 @@ async function begin() {
   // A low hedgerow leaves the view into the northern paddocks open.
   for (const x of [-12, -9, -6.9, 9.5, 12.6]) grove(x, -8, 4, x < 0);
   for (let i = 0; i < 15; i++) {
-    grove(r(-14, -10), r(-9, 10), r(4, 6));
+    grove(r(-17.5, -16.5), r(-9, 13), r(4.5, 6));
     grove(r(13, 14.5), r(-8, 10), r(4.5, 6));
   }
   for (const row of [
     [-9.85, -4.36, 5.45, true],
-    [-10, 2.8, 5],
+    [-14.72, 3.3, 4.44],
     [3.48, -4.0, 4.47, true],
     [8.9, -5, 6],
     [11.8, 4.4, 4.4, true],
-    [-10.6, 9.7, 4.7, true],
-    [4.6, 10.1, 3.8],
-    [-3, 13, 4.1],
+    [-14.8, 10.7, 4.65, true],
+    [9.5, 11.3, 4.6],
+    [-3, 19.1, 3.8],
   ])
     grove(...row);
+  for (let i = 0; i < 10; i++) grove(-18 + i * 2.6, r(19.35, 20.25), r(4.1, 4.8), i === 3 || i === 7);
   function fence(x, z, count) {
     for (let j = 0; j <= count; j++) {
       let a = x + j * 1.33;
@@ -285,12 +293,15 @@ async function begin() {
   fence(-12.36, -6.84, 9);
   fence(2.25, -6.84, 2);
   fence(9, -6.84, 3);
-  fence(-10, 1.7, 3);
-  fence(-8.6, 9.27, 8);
+  fence(-13, 1.36, 4);
+  fence(-13.02, 13.14, 11);
   fence(8.6, -2.5, 4);
+  fence(3.37, 13.14, 1);
+  lantern(1.51, 13.14, 1.17);
+  lantern(3.37, 13.14, 1.17);
   const rock = new T.DodecahedronGeometry(1, 0);
-  for (let i = 0; i < 820; i++) {
-    let z = r(-11, 12),
+  for (let i = 0; i < 930; i++) {
+    let z = r(-11, 16),
       s = pick([-1, 1]),
       x = bank(z) + s * r(1.44, 1.72),
       a = r(0.12, 0.48);
@@ -341,14 +352,15 @@ async function begin() {
     card(m, x, z, w, h, -0.004, angle);
   }
   for (let i = 0; i < 1800; i++) {
-    let x = r(-13, 13),
-      z = r(-10, 10),
+    let x = r(-15, 13),
+      z = r(-10, 14),
       d = Math.abs(x - bank(z));
     if (
       (Math.abs(z) < 1.06 && x > 3.1 && x < 9.5) ||
       Math.abs(z - pathZ(x)) < r(0.94, 1.22) ||
       d < 1.8 ||
       soil(x, z) ||
+      (z > 1.7 && z < 12.66 && x > -13 && x < 1.58) ||
       (Math.abs(x + 3.58) < 1.1 && z < 0) ||
       (Math.abs(x - 0.55 - sin(z * 0.8) * 0.7) < 1 && z < 0)
     )
@@ -419,7 +431,7 @@ async function begin() {
  float hash(vec2 st){return fract(sin(dot(st,vec2(125.7,317.3)))*41375.2);}
  float noise(vec2 st){vec2 i=floor(st),f=fract(st);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
- float z=p.z;float k=abs(p.x-6.55-.86*sin(z*.55)-.3*sin(z*1.13));
+ float z=min(p.z,32.-p.z);float k=abs(p.x-6.55-.86*sin(z*.55)-.3*sin(z*1.13));
  vec2 uv=gl_FragCoord.xy/resolution;
  float broad=noise(p.xz*vec2(1.8,4.)+vec2(.0,t*.33));
  float a=noise(p.xz*vec2(4.,18.)+vec2(t*.47,t*.67)+broad*1.8);
@@ -439,10 +451,11 @@ async function begin() {
   });
   let riverGeo = new T.PlaneGeometry(3.2, 30, 1, 240);
   riverGeo.rotateX(-Math.PI / 2);
-  riverGeo.scale(1, 1, 23.5 / 30);
-  riverGeo.translate(0, 0, 3.25);
+  riverGeo.scale(1, 1, 32 / 30);
+  riverGeo.translate(0, 0, 7.5);
   let pos = riverGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + bank(pos.getZ(i)));
+  for (let i = 0; i < pos.count; i++)
+    pos.setX(i, pos.getX(i) + bank(Math.min(pos.getZ(i), 32 - pos.getZ(i))));
   const water = new T.Mesh(riverGeo, waterMat);
   water.position.y = 0.014;
   scene.add(water);
@@ -502,51 +515,117 @@ async function begin() {
     depthWrite: false,
   });
 
-  // Keep the first 20 positions and their storage order from the original 5 × 4 field.
+  // Retain legacy indices 0..47. The new western column adds six more.
   const rows = Array.from({ length: 6 }, () => []);
-  function addPlot(i, j) {
-    let m = new T.Mesh(plane, plant);
+  function addPlot(col, row) {
+    const lot = Math.floor(col / 3) + Math.floor(row / 3) * 3;
+    const [left, top] = garden.corner(lot);
+    const x = (left + ((col % 3) + 0.5) * garden.dx) / 64 - 16;
+    const z = (top + ((row % 3) + 0.5) * garden.dz) / 64 - 16;
+    const m = new T.Mesh(plane, plant),
+      wet = new T.Mesh(plane, wetMat);
     m.rotation.x = -0.28;
     m.castShadow = m.receiveShadow = true;
-    m.position.set(-4.29 + i * 1.205, 0.55, 2.33 + j * 1.18);
-    const wet = new T.Mesh(plane, wetMat);
+    m.position.set(x, 0.55, z);
     wet.rotation.x = -Math.PI / 2;
-    wet.scale.set(1.39, 1.31, 1);
-    wet.position.set(m.position.x, 0.012, m.position.z);
+    wet.scale.set(1.11, 1.18, 1);
+    wet.position.set(x, 0.012, z);
     scene.add(m, wet);
-    const q = { m, wet, col: i + 3, row: j, index: plots.length, state: 0 };
+    const q = { m, wet, col, row, lot, index: plots.length, state: 0, open: false };
     plots.push(q);
-    rows[j][q.col] = q;
+    rows[row][col] = q;
   }
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) addPlot(i, j);
-  for (let j = 0; j < 6; j++) for (let i = -3; i < (j < 4 ? 0 : 5); i++) addPlot(i, j);
-  function revealLand() {
-    const { width, depth } = PeachEstate.fields[estate.field];
-    // The plot grows from the path to the west and south.
-    const x = Math.floor(1024 + 64 * (1.1325 - 1.205 * width)),
-      z = 1134;
-    if (grassCanvas.furrows) {
-      const w = 1109 - x,
-        h = Math.ceil(depth * 1.18 * 64) + 12;
-      // Break up the hard boundary where a newly tilled row meets the grass.
-      ground.save();
-      ground.beginPath();
-      ground.moveTo(x, z);
-      for (let i = 0; i < w; i += 5) ground.lineTo(x + i, z + 2.3 * sin(i * 0.34));
-      ground.lineTo(x + w, z);
-      ground.lineTo(x + w, z + h - 11);
-      for (let i = w; i > 0; i -= 5)
-        ground.lineTo(x + i, z + h - 11 + 3.2 * cos(i * 0.29) + 1.7 * sin(i * 0.49));
-      for (let i = h - 11; i > 0; i -= 5) ground.lineTo(x + 2.8 * sin(i * 0.33) + 1.9 * cos(i * 0.43), z + i);
-      ground.closePath();
-      ground.clip();
-      ground.drawImage(grassCanvas.furrows, x - 460, z - 1116, w, h, x, z, w, h);
-      ground.restore();
-    }
+  for (let j = 0; j < 4; j++) for (let i = 4; i < 9; i++) addPlot(i, j);
+  for (let j = 0; j < 6; j++) for (let i = 1; i < (j < 4 ? 4 : 9); i++) addPlot(i, j);
+  for (let j = 0; j < 6; j++) addPlot(0, j);
+  function restorePlants(saved) {
+    const overflow = [];
     for (const q of plots) {
-      q.open = q.col >= 8 - width && q.row < depth;
-      if (q.open) ambient(q.m.position.x, q.m.position.z, 1.05, 0.91, 0.58);
-      else q.state = 0;
+      const i = q.index;
+      const v = i < 20 ? saved.p[i] : saved.extraPlots?.[i - 20];
+      if (!Number.isInteger(v) || v < 1 || v > 3) continue;
+      if (estate.lots.includes(q.lot)) q.state = v;
+      else if (!Array.isArray(saved.estate?.lots)) overflow.push([q, v]);
+    }
+    // When a former rectangle straddles a new grass path, move only the
+    // displaced crops to the closest free soil, preserving their exact stage.
+    for (const [old, stage] of overflow) {
+      const free = plots.filter((q) => !q.state && estate.lots.includes(q.lot));
+      const dist = (q) => Math.hypot(q.col - old.col, q.row - old.row);
+      const nearest = free.sort((a, b) => dist(a) - dist(b))[0];
+      if (nearest) nearest.state = stage;
+    }
+  }
+  // Hint at vacant land with short-mown grass. The grassy paths stay unpainted.
+  if (grassCanvas.furrows)
+    for (let id = 0; id < PeachEstate.fields.length; id++) {
+      const [x, z] = garden.corner(id),
+        w = 3 * garden.dx,
+        h = 3 * garden.dz;
+      ground.fillStyle = '#b5c86532';
+      ground.fillRect(x, z, w, h);
+      for (let j = 0; j < 5; j++) {
+        ground.fillStyle = '#e6ed7920';
+        ground.fillRect(x + 3, z + 3 + (j * h) / 5, w - 6, h / 10);
+      }
+      for (const u of [x + 3, x + w - 4])
+        for (const v of [z + 3, z + h - 4]) {
+          ground.fillStyle = '#392b2170';
+          ground.fillRect(u - 4, v - 1, 9, 7);
+          ground.fillStyle = '#cd9b5a';
+          ground.fillRect(u - 3, v - 3, 7, 6);
+          ground.fillStyle = '#ffdc98';
+          ground.fillRect(u - 2, v - 3, 5, 2);
+        }
+    }
+  const drawnLots = new Set();
+  function revealLand() {
+    for (const id of estate.lots) {
+      if (drawnLots.has(id)) continue;
+      const [x, z] = garden.corner(id),
+        w = garden.dx * 3,
+        h = garden.dz * 3;
+      if (grassCanvas.furrows) {
+        ground.save();
+        ground.beginPath();
+        ground.moveTo(x, z);
+        for (let i = 0; i < w; i += 5) ground.lineTo(x + i, z + 2.3 * sin(i * 0.34));
+        for (let i = 0; i < h; i += 5) ground.lineTo(x + w + 2.2 * cos(i * 0.4), z + i);
+        for (let i = w; i > 0; i -= 5)
+          ground.lineTo(x + i, z + h + 2.2 * cos(i * 0.29) + 1.7 * sin(i * 0.49));
+        for (let i = h; i > 0; i -= 5) ground.lineTo(x + 2.8 * sin(i * 0.33), z + i);
+        ground.closePath();
+        ground.clip();
+        ground.drawImage(
+          grassCanvas.furrows,
+          x - garden.originX - 5,
+          z - garden.originZ - 5,
+          w + 10,
+          h + 10,
+          x - 5,
+          z - 5,
+          w + 10,
+          h + 10,
+        );
+        // Shallow seams mark the nine planting spaces without covering the soil texture.
+        for (let i = 1; i < 3; i++) {
+          const a = x + garden.dx * i,
+            b = z + garden.dz * i;
+          ground.fillStyle = '#431e194a';
+          ground.fillRect(a - 1, z, 2, h);
+          ground.fillRect(x, b - 1, w, 2);
+          ground.fillStyle = '#ffdd9240';
+          ground.fillRect(a + 1, z, 1, h);
+          ground.fillRect(x, b + 1, w, 1);
+        }
+        ground.restore();
+      }
+      for (const q of plots)
+        if (q.lot === id) {
+          q.open = true;
+          ambient(q.m.position.x, q.m.position.z, 0.91, 0.9, 0.54);
+        }
+      drawnLots.add(id);
     }
     meadow.material.map.needsUpdate = true;
   }
@@ -570,10 +649,7 @@ async function begin() {
         ore.first = s.ore.first;
       if (Number.isSafeInteger(s.tools?.canDay) && s.tools.canDay > 0 && s.tools.canDay <= day)
         tools = { canDay: s.tools.canDay, wide: s.tools.wide !== false };
-      plots.forEach((q, i) => {
-        const v = i < 20 ? s.p[i] : s.extraPlots?.[i - 20];
-        if (Number.isInteger(v) && v >= 0 && v <= 3) q.state = v;
-      });
+      restorePlants(s);
     }
   } catch {}
   // Add dormers to the existing roof without obstructing either outdoor path.
@@ -1076,7 +1152,7 @@ void main(){
     }
   });
   const ring = new T.Mesh(
-    new T.PlaneGeometry(1.13, 1.11),
+    new T.PlaneGeometry(0.965, 1.043),
     new T.MeshBasicMaterial({ map: tex(cursor), alphaTest: 0.5, side: T.DoubleSide }),
   );
   ring.rotation.x = -Math.PI / 2;
@@ -1210,14 +1286,14 @@ void main(){
   function sidePlot(q, step) {
     if (!tools.wide || !q.open || q.state !== 1) return null;
     const other = rows[q.row][q.col + step];
-    return other?.open && other.state === 1 ? other : null;
+    return other?.open && other.lot === q.lot && other.state === 1 ? other : null;
   }
   function tend(q) {
     if (!q) {
       say('靠近后互动');
       return;
     }
-    if (!q.open) return market.estate();
+    if (!q.open) return market.estate(-1, q.lot);
     const stage = q.state;
     if (stage === 2) return say('已浇水');
     if (stage === 3 && !Number.isSafeInteger(bag.turnip + 1)) return say('背包已满');
@@ -1326,7 +1402,9 @@ void main(){
       if (!hit && ray.ray.direction.y < 0) {
         ray.ray.at(-ray.ray.origin.y / ray.ray.direction.y, point);
         return plots.find(
-          (q) => Math.abs(point.x - q.m.position.x) < 0.6025 && Math.abs(point.z - q.m.position.z) < 0.59,
+          (q) =>
+            Math.abs(point.x - q.m.position.x) < garden.dx / 128 &&
+            Math.abs(point.z - q.m.position.z) < garden.dz / 128,
         );
       }
     }
@@ -1355,7 +1433,7 @@ void main(){
     return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
   }
   function titleFor(obj) {
-    return obj.label ?? (obj.m ? (obj.open ? verbs[obj.state] : '扩地') : '抚摸');
+    return obj.label ?? (obj.m ? (obj.open ? verbs[obj.state] : '查看田地') : '抚摸');
   }
   function use(obj) {
     if (market.isOpen() || !obj || crossing || hero.userData.busy()) return;
@@ -1364,7 +1442,7 @@ void main(){
     if (obj.to) return travel(obj);
     if (obj.pond) return market.pond();
     if (obj.workshop) return market.workshop();
-    if (obj.merchant) return market.visit(obj.person);
+    if (obj.merchant || obj.person?.service) return market.visit(obj.person);
     if (obj.m) return tend(obj);
     if (obj.use) return obj.use();
   }
@@ -1434,7 +1512,9 @@ void main(){
       return paddocks.walk(x - north.x, z - north.z);
     }
     if (z < -2.33 && x < -0.08) return false;
-    if (x < -8.97 || x > 10.1 || z > (x < 1.58 ? 8.97 : 6.18)) return false;
+    if (z > 6.18 && x > bank(z) - 1.7) return false;
+    if (x < (z < -0.9 ? -8.97 : -12.88) || x > 10.1 || z > (Math.abs(x - 2.38) < 0.78 ? 13.43 : 12.67))
+      return false;
     if (x > 3.97 && x < 8.81 && Math.abs(z) < 0.68) return true;
     if (Math.abs(x - bank(z)) < 1.7 || (x > 3.97 && x < 8.81 && Math.abs(z) < 0.96)) return false;
     return !solids.some(([a, b, w, d]) => Math.abs(x - a) < w + 0.21 && Math.abs(z - b) < d + 0.18);
@@ -1484,8 +1564,10 @@ void main(){
       const height = PeachFlock.adult(i, bird) ? 0.68 : 0.37 + bird.careDays * 0.055;
       h.material = height < 0.68 ? props[1] : i === 1 ? goldenHen : props[i % 3];
       const resting = path.sleep && since > 1.15;
+      const peck = path.activity && since > 1.15 ? Math.max(0, sin(7 * t + i)) ** 3 : 0;
       const facing = path.heading == null ? cos(t * 0.52 + i * 2.03) : sin(path.heading);
-      const sizeY = height * (resting ? 0.74 + 0.018 * sin(2 * t + i) : 1);
+      const sizeY = height * (resting ? 0.79 + 0.018 * sin(2 * t + i) : 1 - 0.16 * peck);
+      h.rotation.z = (facing >= 0 ? -1 : 1) * peck * 0.35;
       h.scale.set((facing >= 0 ? 1 : -1) * height, sizeY, 1);
       // Stay in reach during the pat, then ease back onto the normal wandering path.
       const blend = path.heading != null ? 1 : Math.min(1, Math.max(0, (since - 0.65) / 0.55));
@@ -1493,6 +1575,7 @@ void main(){
       z = h.position.z + (z - h.position.z) * blend;
       h.position.set(x, sizeY * 0.465 + (resting ? 0 : 0.028 * Math.abs(sin(t * 6 + i))) + path.lift, z);
       if (since > 0.24 && since < 0.7) h.position.y += 0.19 * sin(((since - 0.24) * Math.PI) / 0.46);
+      sh.visible = path.lift < 0.17;
       sh.position.set(x, 0.018 + path.lift, z);
       sh.scale.set(height * 1.18, height * 0.8, 1);
       const heart = since > 0.22 && since < 1.14;
@@ -1500,26 +1583,72 @@ void main(){
       if (badge.visible) {
         badge.scale.setScalar(resting ? 0.294 : 0.36);
         badge.material = resting ? sleepBadge : heart ? loveBadge : eggBadge;
-        badge.position.set(x, height + 0.25 + (heart ? since * 0.38 : 0.035 * sin(3 * t + i)), z);
+        badge.position.set(x, path.lift + sizeY + 0.25 + (heart ? since * 0.38 : 0.035 * sin(3 * t + i)), z);
       }
       const cared = bird.lastCare === day;
       h.label = bird.eggs ? '收蛋' : cared ? '抚摸' : '喂食';
       h.box[0] = x + (inside ? 0 : north.x);
       h.box[1] = z + (inside ? 0 : north.z);
       h.box[2] = Math.max(0.55, height);
-      h.box[4] = height + (badge.visible ? 0.47 : 0);
-      h.priority = bird.eggs ? -0.4 : cared ? 0.63 : 0;
+      h.box[4] = path.lift + height + (badge.visible ? 0.47 : 0);
+      h.box[5] = path.lift;
+      // Score the upper perch from the front of its platform as well.
+      h.priority = path.sleep ? (path.lift > 1 ? -0.48 : 0) : bird.eggs ? -0.4 : cared ? 0.63 : 0;
     });
   }
+  // Each place is shared by the fixtures, the animal's route and the picking volume.
+  // List the first two places first so expansion never relocates an existing resident.
   const barns = [
-    { id: 'coop', name: '鸡舍', floor: 0xf6cf99 },
-    { id: 'cowshed', name: '牛舍', floor: 0xd6b398 },
-    { id: 'pigsty', name: '猪舍', floor: 0xedbfa5 },
+    {
+      id: 'coop',
+      name: '鸡舍',
+      floor: 0xffdfac,
+      wall: 0xffedb5,
+      places: [
+        [0.22, -2.22, 1.32, 1.57],
+        [1.63, -1.32, 0.64, -1.57],
+        [3.04, -2.22, 1.32, 1.57],
+        [4.45, -1.32, 0.64, -1.57],
+      ],
+      visit: [-3.56, 0.68, 0.038, -1.57],
+      desk: [5.38, 5.39],
+      guide: '右侧账本',
+    },
+    {
+      id: 'cowshed',
+      name: '牛舍',
+      floor: 0xcdb6a0,
+      wall: 0xccdfde,
+      places: [
+        [-4.31, -1.24, 0.086, 1.13],
+        [4.31, -1.24, 0.086, -1.13],
+        [-4.31, 2.02, 0.086, 1.27],
+        [4.31, 2.02, 0.086, -1.27],
+      ],
+      visit: [0, -1.96, 0.03, Math.PI],
+      desk: [-2.69, -3.43],
+      guide: '左窗下的账本',
+    },
+    {
+      id: 'pigsty',
+      name: '猪舍',
+      floor: 0xeac29b,
+      wall: 0xffd3b0,
+      places: [
+        [-4.84, -1.96, 0.116, 0.54],
+        [-3.36, -2.14, 0.116, -0.57],
+        [-4.41, -0.46, 0.116, 0.92],
+        [-2.84, -0.68, 0.116, -0.74],
+      ],
+      visit: [4.06, 0.63, 0.046, 0.91],
+      desk: [-5.39, 5.38],
+      guide: '左侧账本',
+    },
   ].map((barn, pen) => ({
     ...barn,
     pen,
-    beds: [-2.02, 2.02, -4.83, 4.83],
-    bedZ: -1.68,
+    extraDepth: 2.5,
+    places: barn.places.map(([x, z, lift, heading]) => ({ x, z, lift, heading })),
     get expanded() {
       return estate.pens[pen].level === 2;
     },
@@ -1546,7 +1675,7 @@ void main(){
       say(result + (save() ? '' : ' · 未存档'));
     },
   };
-  const flowerCart = { box: [-5.95, -1.04, 1.42, 0.52, 1.25], label: '农场经营', use: () => market.estate() };
+  const flowerCart = { box: [-5.95, -1.04, 1.42, 0.52, 1.25], label: '农场总览', use: () => market.estate() };
   function farmFrame(t, running) {
     near = null;
     if (paddocks) {
@@ -1596,6 +1725,10 @@ void main(){
           : '互动';
     let cx = followX * (camera.aspect < 1 ? 0.94 : Math.min(0.67, 1.06 / camera.aspect)),
       cz = followZ * 0.72;
+    // Frame the wider vegetable garden and keep the outer rows in reach on phones.
+    const gardenView = T.MathUtils.smoothstep(followZ, 0, 6);
+    cx += (followX * (camera.aspect < 1 ? 0.97 : 0.83) - cx) * gardenView;
+    cz += followZ * 0.17 * gardenView;
     const n = T.MathUtils.smoothstep(-followZ, 2, 16);
     cx +=
       n *
@@ -1664,14 +1797,14 @@ void main(){
     doors: [
       {
         x: 2.38,
-        z: 5.34,
+        z: 12.42,
         width: 0.78,
-        edge: 5.84,
+        edge: 12.92,
         sign: 1,
-        box: [2.38, 5.49, 1.58, 1.39, 0.46],
+        box: [2.38, 12.57, 1.58, 1.39, 0.46],
         label: '去鱼塘',
         to: 'pond',
-        returnAt: [2.38, 4.38, 2],
+        returnAt: [2.38, 11.46, 2],
         arrival: [-6.97, -4.09, 0],
         preload: 3.29,
       },
@@ -1735,14 +1868,14 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=9' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=10' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=5' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=6' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=6' + suffix);
+  const valley = (suffix) => import('./valley.js?v=7' + suffix);
   async function barnInterior(suffix) {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=1' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=2' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishBarn) };
   }
   const scenes = {
@@ -1752,7 +1885,7 @@ void main(){
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=4' + suffix), parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=5' + suffix), parent: 'farm' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },

@@ -59,9 +59,9 @@ const PeachMarket = (() => {
       name: '松果木工坊',
       keeper: '松伯',
       stock: ['cup', 'duck'],
-      hello: '新刨的木头还有股松香。想给家里添点什么？',
+      hello: '想盖房、修畜棚或添家具？选「建造」就行。',
       lines: [
-        '右边桌上的小屋是我做的模型。点一下就能选家具。',
+        '修畜棚、扩农舍、挑家具，都可以找我。',
         '桥边那只铜兔，以前可是我爹刻的木头兔。',
         '茶屋的桂花茶，放进榉木杯里会多一点甜。',
       ],
@@ -330,17 +330,37 @@ const PeachMarket = (() => {
       }
       stock.append(card);
     }
-    let estateTab = -1,
+    let selectedLot,
+      estateTab = -1,
       selectedRoom = 0;
+    // Paid plans belong to the resident being visited. Remote ledgers only
+    // preview prices and handle free breeding in the player's own pens.
+    const vendor = () => (person?.merchant === 'woodshop' ? 'builder' : person?.service);
+    function canArrange(action, k) {
+      if (action === 'breed') return !person;
+      if (action === 'field') return vendor() === 'land' && k === -1;
+      if (action === 'buy') return vendor() === 'livestock';
+      return (
+        vendor() === 'builder' && (k === PeachEstate.kinds.length || action === 'open' || action === 'expand')
+      );
+    }
     function showEstate() {
       const w = wallet(),
         { estate, coins } = w,
-        k = estateTab;
+        k = estateTab,
+        who = person,
+        service = vendor();
       const panel = document.createElement('div');
       panel.className = 'ledger';
       const menu = document.createElement('div');
       menu.className = 'plotsMenu';
       ['耕地', ...PeachEstate.kinds.map((v) => v.name), '农舍'].forEach((name, index) => {
+        if (
+          service === 'land' ||
+          (service && index === 0) ||
+          (service === 'livestock' && index > PeachEstate.kinds.length)
+        )
+          return;
         const btn = document.createElement('button');
         btn.textContent = name;
         btn.dataset.section = index - 1;
@@ -358,7 +378,8 @@ const PeachMarket = (() => {
       overview.className = 'overview';
       actions.className = 'plans';
       panel.append(overview, actions);
-      stock.append(menu, panel);
+      if (service !== 'land') stock.append(menu);
+      stock.append(panel);
       const line = (content, css = 'ledgerLine') => {
         const div = document.createElement('div');
         div.className = css;
@@ -367,8 +388,24 @@ const PeachMarket = (() => {
         return div;
       };
       const ask = (action) => {
-        const q = PeachEstate.offer(w, action, k);
+        const q = PeachEstate.offer(w, action, k, selectedLot);
         if (!q) return;
+        if (!canArrange(action, k)) {
+          if (!who) {
+            const row = document.createElement('div');
+            row.className = 'installed';
+            row.innerHTML = '<span>' + q.title + '</span><b>' + q.cost + ' G</b>';
+            actions.append(row);
+          }
+          return;
+        }
+        const current = () =>
+          dialog.open &&
+          mode === 'estate' &&
+          person === who &&
+          canArrange(action, k) &&
+          wallet().estate === estate &&
+          k === estateTab;
         const b = document.createElement('button');
         b.dataset.plan = action;
         b.className = 'contract';
@@ -385,7 +422,7 @@ const PeachMarket = (() => {
             q.cost +
             ' G</strong>';
         b.onclick = () => {
-          if (mode !== 'estate' || wallet().estate !== estate || b.disabled || k !== estateTab) return;
+          if (!current() || b.disabled) return;
           if (q.id && occupied?.(q.id)) {
             receipt.textContent = '这里要摆放家具，请先走开几步';
             return;
@@ -410,15 +447,8 @@ const PeachMarket = (() => {
           back.textContent = '返回';
           back.onclick = () => draw();
           confirm.onclick = () => {
-            if (
-              !dialog.open ||
-              mode !== 'estate' ||
-              confirm.disabled ||
-              k !== estateTab ||
-              wallet().estate !== estate
-            )
-              return;
-            const next = PeachEstate.trade(wallet(), action, k);
+            if (!current() || confirm.disabled) return;
+            const next = PeachEstate.trade(wallet(), action, k, q.lot);
             if (!next) return;
             if (!commit(next)) {
               receipt.textContent = '未能存档，操作已取消';
@@ -470,33 +500,54 @@ const PeachMarket = (() => {
             actions.append(row);
           }
         }
-        receipt.textContent =
-          level < selectedRoom ? '建好' + rooms[selectedRoom].name + '后可购置家具' : '家具买下后自动摆放';
+        receipt.textContent = !service
+          ? '扩建和添置家具 · 找木工坊的松伯'
+          : level < selectedRoom
+            ? '建好' + rooms[selectedRoom].name + '后可购置家具'
+            : '家具买下后自动摆放';
         return;
       }
       if (k === -1) {
-        const current = PeachEstate.fields[estate.field],
-          next = PeachEstate.fields[estate.field + 1];
-        const size = current.width * current.depth;
-        line(icon('turnip') + '<b>屋前菜地</b><span>' + size + ' / 48 格</span>', 'noteHeading');
-        let grid = '';
-        for (let j = 0; j < 6; j++)
-          for (let i = 8; i > 0; i--) {
-            const has = i <= current.width && j < current.depth;
-            const newLand = next && i <= next.width && j < next.depth;
-            grid += '<i class="' + (has ? 'tilled' : newLand ? 'proposed' : '') + '"></i>';
-          }
-        line(grid, 'fieldDrawing');
+        const { lots } = estate,
+          names = PeachEstate.fields;
+        if (selectedLot == null || lots.includes(selectedLot)) selectedLot = PeachEstate.nextLot(lots);
+        line(
+          icon('turnip') +
+            '<b>屋前菜地</b><span>' +
+            lots.length +
+            ' / ' +
+            names.length +
+            ' 块 · ' +
+            lots.length * 9 +
+            ' 格</span>',
+          'noteHeading',
+        );
+        const grid = line('', 'fieldDrawing');
+        names.forEach((name, id) => {
+          const has = lots.includes(id),
+            chosen = selectedLot === id;
+          const btn = document.createElement('button');
+          btn.dataset.lot = id;
+          btn.disabled = has;
+          btn.setAttribute('aria-label', name + '田 · ' + (has ? '已开垦' : '可开垦'));
+          btn.setAttribute('aria-pressed', String(chosen));
+          btn.innerHTML = ('<i class="' + (has ? 'tilled' : chosen ? 'proposed' : '') + '"></i>').repeat(9);
+          btn.onclick = () => {
+            if (mode !== 'estate' || wallet().estate !== estate || has || k !== estateTab) return;
+            selectedLot = id;
+            draw();
+          };
+          grid.append(btn);
+        });
         const guide = document.createElement('div');
         guide.className = 'fieldKey';
-        guide.innerHTML = next
-          ? '<b>下一次扩地</b><p>新增 ' +
-            (next.width * next.depth - size) +
-            ' 格</p><small>棕色为已有，金色为新增</small>'
-          : '菜地已全部开垦';
+        guide.innerHTML =
+          selectedLot != null
+            ? '<b>选择一块草地</b><p>每块 3 × 3 格</p><small>棕色已开垦 · 金色已选中</small>'
+            : '六块田已全部开垦';
         actions.append(guide);
         ask('field');
-        receipt.textContent = '';
+        receipt.textContent = !service && selectedLot != null ? '开垦耕地 · 找公所左下方的禾叔' : '';
         return;
       }
       const kind = PeachEstate.kinds[k],
@@ -544,7 +595,17 @@ const PeachMarket = (() => {
         }
         ask('buy');
         ask('expand');
-        if (p.due || p.size === 4 || p.level === 1) {
+        if (service) {
+          const tip = document.createElement('p');
+          tip.className = 'penGuide';
+          if (service === 'builder')
+            tip.textContent = p.level === 2 ? '畜棚已扩建至最大' : '扩建后可安排孵化或繁育';
+          else if (p.size + Number(!!p.due) >= p.level * 2)
+            tip.textContent =
+              p.level === 1 ? '栏位已满，请找松伯扩建' : p.due ? '最后一栏已为幼崽预留' : '栏位已满';
+          else tip.textContent = '买下后直接送到' + kind.name;
+          actions.append(tip);
+        } else if (p.due || p.size === 4 || p.level === 1) {
           const tip = document.createElement('p');
           tip.className = 'penGuide';
           tip.textContent = p.due
@@ -565,14 +626,20 @@ const PeachMarket = (() => {
           ask('breed');
         }
       }
-      receipt.textContent = '';
+      receipt.textContent = !service
+        ? '建棚找木工坊的松伯 · 买动物找花舍左边的小芹'
+        : service === 'livestock' && !p.level
+          ? '先找木工坊的松伯开通' + kind.name
+          : service === 'builder' && p.level
+            ? '买动物请找花舍左边的小芹'
+            : '';
     }
     function showNotes() {
       const { estate } = wallet();
       if (!estate.pens.some((p) => p.size)) {
         const note = document.createElement('div');
         note.className = 'ledgerLine';
-        note.textContent = '还没有小动物。在「经营」中开通畜棚，再购买第一只动物吧。';
+        note.textContent = '先找木工坊的松伯修畜棚，再到花舍左边找小芹买动物。';
         stock.append(note);
         return;
       }
@@ -684,7 +751,7 @@ const PeachMarket = (() => {
       if (!q) {
         note.textContent = atHall
           ? '已装备。在手账「采矿记录」里切换浇水范围。'
-          : '三格模式会一起浇灌左右的幼苗。';
+          : '三格模式只浇同一块田里左右相邻的幼苗。';
         if (atHall) return;
         const toggle = document.createElement('button');
         toggle.textContent = current.tools.wide ? '切换为单格' : '切换为三格';
@@ -891,8 +958,8 @@ const PeachMarket = (() => {
         farm: '向北直达畜棚，沿菜地右侧向南去鱼塘。',
         pond: '西岸、南岸栈桥可养鱼。沿西岸向北回农场。',
         ranch: '左鸡舍 · 中牛舍 · 右猪舍，南边是菜地。',
-        cottage: '在「经营 → 农舍」扩建和添置家具，沿红毯出门。',
-        town: '从西向东 · 面包房、木工坊、公所、花舍、茶屋',
+        cottage: '扩建和买家具请找木工坊的松伯。',
+        town: '开垦找公所左下方的禾叔，买动物找花舍左边的小芹。',
         mine: '沿铁轨向下回农场。',
       };
       receipt.textContent = inBarn
@@ -972,14 +1039,30 @@ const PeachMarket = (() => {
     function page(value, greeting = false) {
       mode = value;
       dialog.dataset.page = mode;
-      $('choices').hidden = !store;
+      $('choices').hidden = !store || mode === 'estate';
+      $('build').hidden = person?.merchant !== 'woodshop';
       const notes = ['notes', 'birds', 'fishbook', 'minebook'].includes(mode);
       $('bagTabs').hidden = !!store || ['map', 'pond', 'bait', 'workshop', 'estate'].includes(mode);
       $('noteTabs').hidden = !notes;
       $('backBag').hidden = mode !== 'estate';
-      $('backBag').onclick = () => page('bag');
-      if (!store && (mode === 'estate' || !$('bagTabs').hidden))
-        $('storeName').textContent = mode === 'estate' ? '农场经营' : '我的背包';
+      const back = $('backBag');
+      back.textContent = person?.service ? '交谈' : store ? '‹ 店铺' : '‹ 背包';
+      back.setAttribute('aria-label', person?.service ? '交谈' : store ? '返回店铺' : '返回背包');
+      back.onclick = () => {
+        if (person?.service) {
+          const resident = person;
+          close();
+          resident.chat();
+        } else page(store ? 'chat' : 'bag');
+      };
+      if (mode === 'estate')
+        $('storeName').textContent = person?.service
+          ? person.name + (person.service === 'land' ? ' · 开垦' : ' · 动物')
+          : store
+            ? store.keeper + ' · 建造'
+            : '农场总览';
+      else if (store) $('storeName').textContent = store.name;
+      else if (!$('bagTabs').hidden) $('storeName').textContent = '我的背包';
       if (!store) $('changeLook').textContent = wallet().look === 'silver' ? '换草帽' : '换银发';
       for (const tab of tabs) {
         const key = tab.dataset.page;
@@ -998,7 +1081,13 @@ const PeachMarket = (() => {
     function open(who, initialPage = 'bag') {
       if (dialog.open || !ready()) return;
       person = who;
-      store = who ? stores[who.merchant] : null;
+      store = who?.merchant ? stores[who.merchant] : null;
+      if (who?.service) {
+        initialPage = 'estate';
+        who.wave = performance.now() / 1000;
+        const available = wallet().estate.pens.findIndex((p) => p.size + Number(!!p.due) < p.level * 2);
+        estateTab = who.service === 'land' ? -1 : Math.max(0, available);
+      }
       lock();
       dialog.dataset.kind = person?.merchant ?? 'bag';
       $('clerk').textContent = store ? '店主 · ' + store.keeper : '桃溪牧语';
@@ -1034,6 +1123,12 @@ const PeachMarket = (() => {
       close();
       changeLook();
     };
+    $('build').onclick = () => {
+      if (!dialog.open || vendor() !== 'builder') return;
+      estateTab = PeachEstate.kinds.length;
+      selectedRoom = wallet().estate.house.level;
+      page('estate');
+    };
     $('bag').onclick = toggleBag;
     $('leave').onclick = close;
     dialog.oncancel = (e) => {
@@ -1045,7 +1140,14 @@ const PeachMarket = (() => {
       const r = dialog.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
     };
-    for (const tab of tabs) tab.onclick = () => page(tab.dataset.page);
+    for (const tab of tabs)
+      tab.onclick = () => {
+        if (tab.dataset.page === 'estate') {
+          if (person) return;
+          estateTab = -1;
+        }
+        page(tab.dataset.page);
+      };
     $('more').onclick = () => amount(quantity + 1);
     $('less').onclick = () => amount(quantity - 1);
     $('all').onclick = () => amount(99);
@@ -1077,7 +1179,8 @@ const PeachMarket = (() => {
       isOpen: () => dialog.open,
       visit: open,
       toggleBag,
-      estate: (k = -1) => {
+      estate: (k = -1, lot) => {
+        selectedLot = lot;
         estateTab = k;
         if (k === PeachEstate.kinds.length) selectedRoom = wallet().estate.house.level;
         open(null, 'estate');

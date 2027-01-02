@@ -384,10 +384,10 @@ export async function createInterior({
         preload: 5,
         box: [wx, wz, 2.15, 0.73, 2.14],
         to: barn.id,
-        arrival: [0, 2.63, 2],
+        arrival: [0, 2.63 + barn.extraDepth, 2],
         returnAt: [wx, wz + 1.33, 0],
         get label() {
-          return (pasture.state().estate.pens[k].level ? '进入' : '开通') + barn.name;
+          return (pasture.state().estate.pens[k].level ? '进入' : '查看') + barn.name;
         },
       });
       let slide = 0,
@@ -769,7 +769,7 @@ export async function createInterior({
     const minute = pasture.minutes;
     const barn = pasture.barns[pen],
       x = (pen - 1) * pitch,
-      bed = barn.beds[slot];
+      bed = barn.places[slot];
     const offset = slot * 5;
     let q = 0,
       leaving = false,
@@ -778,7 +778,9 @@ export async function createInterior({
       q = minute - 1080 - offset;
       night = true;
     } else if (minute < 390) {
-      q = 11 - (minute - 360 - offset);
+      // Pigs in the front of the shared nest leave before those behind them.
+      const wake = pen === 2 && barn.expanded ? ((slot + 2) % 4) * 5 : offset;
+      q = 11 - (minute - 360 - wake);
       leaving = night = true;
     } else {
       const start = 570 + slot * 24 + pen * 3;
@@ -794,8 +796,11 @@ export async function createInterior({
     if (q <= 0) return { inside: false, x: fieldX, z: fieldZ, lift: 0 };
     const inside = q >= 5,
       atThreshold = q > 3.15 && q < 6.45;
+    const [vx, vz, vy, turn] = barn.visit;
     if (q >= 11)
-      return { inside, x: bed, z: barn.bedZ, lift: 0.085, heading: -0.23 * Math.sign(bed), sleep: night };
+      return night
+        ? { inside, ...bed, sleep: true }
+        : { inside, x: vx, z: vz, lift: vy, heading: turn, activity: true };
     function segment(x0, z0, x1, z1, t) {
       const a = T.MathUtils.lerp(x0, x1, t),
         b = T.MathUtils.lerp(z0, z1, t);
@@ -804,15 +809,45 @@ export async function createInterior({
         atThreshold,
         x: a,
         z: b,
-        lift: inside ? 0.085 * T.MathUtils.smoothstep(q, 10, 11) : 0,
+        lift: 0,
         heading: Math.atan2(x1 - x0, z1 - z0) + (leaving ? PI : 0),
       };
     }
     if (q < 3.5) return segment(fieldX, fieldZ, x, -4.28, q / 3.5);
     if (!inside) return segment(x, -4.28, x, doors[pen].z - pasture.north.z - 0.42, (q - 3.5) / 1.5);
-    if (q < 7) return segment(0, 4.12, 0, 0.69, (q - 5) / 2);
-    if (q < 9.6) return segment(0, 0.69, bed, 0.42, (q - 7) / 2.6);
-    return segment(bed, 0.42, bed, barn.bedZ, (q - 9.6) / 1.4);
+    const threshold = 4.12 + barn.extraDepth;
+    // The dairy lane runs north-south. The other two rooms have a cross aisle.
+    // Follow the route in reverse in the morning and at the end of a daytime visit.
+    const x1 = night ? bed.x : vx,
+      z1 = night ? bed.z : vz;
+    let step;
+    const aisle = pen === 0 ? 1.54 : 1.81;
+    if (pen === 1) {
+      if (!night) step = segment(0, threshold, vx, vz, (q - 5) / 6);
+      else {
+        const bend = bed.z > 0 ? 7.42 : 8.57;
+        step =
+          q < bend
+            ? segment(0, threshold, 0, bed.z, (q - 5) / (bend - 5))
+            : segment(0, bed.z, bed.x, bed.z, (q - bend) / (11 - bend));
+      }
+    } else {
+      if (q < 7.4) step = segment(0, threshold, 0, aisle, (q - 5) / 2.4);
+      else if (q < 9.35) step = segment(0, aisle, x1, aisle, (q - 7.4) / 1.95);
+      else step = segment(x1, aisle, x1, z1, (q - 9.35) / 1.65);
+    }
+    if (night && pen === 0) {
+      // Two short hops to the upper roost, one to the lower rail.
+      const u = T.MathUtils.clamp((q - 9.35) / 1.65, 0, 1);
+      const low = barn.places[1];
+      if (bed.lift > low.lift) {
+        const rise = T.MathUtils.clamp((u - 0.62) / 0.38, 0, 1);
+        const first = Math.min(1, u / 0.62);
+        step.z = T.MathUtils.lerp(aisle, low.z, first) + (bed.z - low.z) * rise;
+        step.lift = low.lift * first + (bed.lift - low.lift) * rise + 0.29 * abs(sin(PI * (first + rise)));
+      } else step.lift = bed.lift * u + 0.32 * sin(PI * u);
+    } else step.lift = (night ? bed.lift : vy) * T.MathUtils.smoothstep(q, 9, 10.5);
+    return step;
   }
   function animateAnimals(t, pen = -1) {
     const inside = pen >= 0;
@@ -1005,7 +1040,7 @@ export async function createInterior({
         root.position.z += move * (path.z - root.position.z);
         root.position.y = path.lift;
         const resting = path.sleep && since > 1.15;
-        const walking = !resting && (!inside || path.lift < 0.085);
+        const walking = !path.sleep && !path.activity;
         const heading = path.heading ?? (i % 2 ? -1 : 1) * 0.797 + 0.34 * cos(time);
         const delta = heading - root.rotation.y;
         root.rotation.y = entering
@@ -1018,6 +1053,12 @@ export async function createInterior({
         head.rotation.y = 0.147 * sin(time * 2.1);
         head.rotation.z = 0.113 * happy;
         tail.rotation.z = sin(t * 3 + i) * 0.47;
+        if (path.activity && since > 1.15) {
+          const rhythm = sin(t * (pig ? 5.5 : 2.6) + i);
+          head.rotation.x = (pig ? 0.66 : 0.47) + rhythm * (pig ? 0.16 : 0.08);
+          head.rotation.y = (pig ? 0.34 : 0.12) * cos(t * 3.2);
+          body.position.y -= pig ? 0.083 : 0.025;
+        }
         if (resting) {
           body.position.y = 0.415 + 0.012 * sin(1.81 * t + i);
           head.rotation.x = 0.28 + 0.029 * sin(1.81 * t + i);
@@ -1047,7 +1088,10 @@ export async function createInterior({
             (a.ready || resting ? 0 : 0.31 * since),
           root.position.z,
         );
-        obj.box[4] = scale * 1.34 + (icon.visible ? 0.48 : 0);
+        // The floating sleep mark over the front row must not intercept
+        // a click on a pig resting behind it.
+        obj.box[4] = path.lift + (resting ? scale * 0.94 : scale * 1.34 + (icon.visible ? 0.48 : 0));
+        obj.box[5] = path.lift;
       }
     }
     animal(0, -2.3, -3.21);

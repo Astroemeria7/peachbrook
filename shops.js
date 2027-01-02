@@ -470,7 +470,7 @@ export async function furnishShop(k) {
       pot(3.52 + side * 1.32, 1.04, 0.15, 0.367, jade, 2);
     }
     box(iron, 2.96, 2.19, 0.04, 0.211, 0.656, 0.216);
-    inspect(3.56, 0.19, 3.87, 2.09, 2.53, '布置农舍', k.manageHome);
+    inspect(3.56, 0.19, 3.87, 2.09, 2.53, '查看模型', k.manageHome);
     for (let j = 0; j < 4; j++)
       for (let i = 0; i < 4 - j; i++) {
         const x = -5.87 + i * 0.61 + j * 0.305,

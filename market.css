@@ -519,12 +519,35 @@ body:has(#market[open]) footer {
 }
 #market .fieldDrawing {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
   padding: 7px;
   border: 2px solid #825435;
   border-radius: 7px;
   background: #57734a;
+}
+#market .fieldDrawing button {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  border: 1px solid #38533b;
+  background: #425f3c;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border-radius: 5px;
+  box-shadow: none;
+}
+#market .fieldDrawing button:disabled {
+  opacity: 1;
+  filter: none;
+}
+#market .fieldDrawing button[aria-pressed='true'] {
+  border-color: #fff4bf;
+  background: #916232;
+}
+#market .fieldDrawing button:focus-visible {
+  outline: 2px solid white;
 }
 #market .fieldDrawing i {
   background: linear-gradient(150deg, #9db965, #799951);
@@ -586,7 +609,8 @@ body:has(#market[open]) footer {
 }
 #market .plotsMenu {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 #market .plotsMenu button {

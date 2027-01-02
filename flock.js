@@ -173,13 +173,22 @@ const PeachEstate = (() => {
     { id: 'shelves', room: 2, title: '胡桃木书架', cost: 86, spot: '西书房后墙' },
     { id: 'desk', room: 2, title: '黄铜灯书桌', cost: 128, spot: '西书房地毯上' },
   ];
-  const fields = [
-    { width: 3, depth: 2, cost: 0 },
-    { width: 3, depth: 4, cost: 60 },
-    { width: 5, depth: 4, cost: 140 },
-    { width: 8, depth: 4, cost: 280 },
-    { width: 8, depth: 6, cost: 480 },
-  ];
+  // IDs follow the same north-up order as the land purchase panel.
+  const fields = ['西北', '正北', '东北', '西南', '正南', '东南'];
+  const order = [2, 5, 1, 4, 0, 3];
+  const prices = [0, 60, 140, 200, 240, 320];
+  const nextLot = (lots) => order.find((id) => !lots.includes(id));
+  function restoreLots(save) {
+    const raw = save?.estate;
+    if (Array.isArray(raw?.lots)) {
+      return [
+        ...new Set([order[0], ...raw.lots.filter((i) => Number.isInteger(i) && i >= 0 && i < fields.length)]),
+      ];
+    }
+    // Old areas of 6, 12, 20, 32 or 48 cells round up to whole lots.
+    const level = raw ? limit(raw.field, 4) : save ? 2 : 0;
+    return order.slice(0, [1, 2, 3, 4, 6][level]);
+  }
   const kinds = [
     {
       name: '鸡舍',
@@ -245,7 +254,8 @@ const PeachEstate = (() => {
     const items = furnishings
       .filter((f) => f.room <= level && Array.isArray(saved) && saved.includes(f.id))
       .map((f) => f.id);
-    return { house: { level, items }, pens, field: raw ? limit(raw.field, fields.length - 1) : save ? 2 : 0 };
+    const lots = restoreLots(save);
+    return { house: { level, items }, pens, lots, field: lots.length - 1 };
   }
   function owned(estate, i) {
     const k = i % 4 < 2 ? 1 : 2;
@@ -262,11 +272,12 @@ const PeachEstate = (() => {
       return !a.young && a.last === w.day;
     }).length;
   }
-  function offer(w, action, k) {
+  function offer(w, action, k, lot) {
     const e = w.estate;
     if (action === 'field') {
-      const next = fields[e.field + 1];
-      return next && { title: '扩到 ' + next.width * next.depth + ' 格', cost: next.cost };
+      const id = lot ?? nextLot(e.lots);
+      if (!Number.isInteger(id) || id < 0 || id >= fields.length || e.lots.includes(id)) return;
+      return { title: '开垦' + fields[id] + '田 · 9 格', cost: prices[e.lots.length], lot: id };
     }
     if (k === kinds.length) {
       const { level, items } = e.house;
@@ -285,16 +296,18 @@ const PeachEstate = (() => {
     if (action === 'breed' && !p.due && fed(w, k) >= 2)
       return { title: k ? '繁育' + kind.baby : '孵化小鸡', cost: 0 };
   }
-  function trade(w, action, k) {
-    const q = offer(w, action, k);
+  function trade(w, action, k, lot) {
+    const q = offer(w, action, k, lot);
     if (!q || !Number.isSafeInteger(w.coins) || w.coins < q.cost) return null;
     const estate = { ...w.estate, pens: w.estate.pens.map((p) => ({ ...p })) };
     const next = { ...w, estate, coins: w.coins - q.cost };
     const p = estate.pens[k];
     if (q.wing) estate.house = { ...estate.house, level: q.wing };
     else if (q.id) estate.house = { ...estate.house, items: [...estate.house.items, q.id] };
-    else if (action === 'field') estate.field++;
-    else if (action === 'open' || action === 'expand') p.level++;
+    else if (action === 'field') {
+      estate.lots = [...estate.lots, q.lot];
+      estate.field = estate.lots.length - 1;
+    } else if (action === 'open' || action === 'expand') p.level++;
     else if (action === 'breed') p.due = w.day + kinds[k].wait;
     else if (action === 'buy') {
       const i = kinds[k].slots[p.size++];
@@ -321,5 +334,5 @@ const PeachEstate = (() => {
     });
     return born;
   }
-  return { rooms, furnishings, fields, kinds, restore, owned, fed, offer, trade, births };
+  return { rooms, furnishings, fields, nextLot, kinds, restore, owned, fed, offer, trade, births };
 })();

@@ -34,7 +34,11 @@ function paint(w, h, fn) {
 }
 const bank = (z) => 6.55 + 0.86 * sin(z * 0.55) + 0.3 * sin(z * 1.13),
   pathZ = (x) => -0.42 + 0.38 * sin(x * 0.74) - 0.4 * cos(x * 0.37),
-  soil = (x, z) => x > -8.52 && x < 1.15 && z > 1.72 && z < 8.84;
+  soil = (x, z) =>
+    x * 64 + 1024 >= garden.left - 24 &&
+    x * 64 + 1024 < garden.right + 24 &&
+    z * 64 + 1024 >= garden.top - 24 &&
+    z * 64 + 1024 < garden.bottom + 24;
 // Texture atlas coordinates are in source pixels. Keep a little room around each silhouette.
 async function loadArt() {
   const [trees, items] = await Promise.all(
@@ -74,12 +78,39 @@ async function loadArt() {
   ].map((a) => frame(items, ...a));
   return { plants, objects };
 }
-// Organic flagstones with individual bevels and weathered seams.
+// Coordinates are in the 64-pixel-per-unit meadow texture. Each 3 by 3 bed
+// has a permanent grass strip between it and its neighbours.
+const garden = {
+  left: 272,
+  top: 1184,
+  dx: 70,
+  dz: 76,
+  pitchX: 306,
+  pitchZ: 340,
+  get right() {
+    return this.left + this.pitchX * 2 + 3 * this.dx;
+  },
+  get bottom() {
+    return this.top + this.pitchZ + 3 * this.dz;
+  },
+  get originX() {
+    return this.left - 24;
+  },
+  get originZ() {
+    return this.top - 24;
+  },
+  corner(id) {
+    return [this.left + (id % 3) * this.pitchX, this.top + Math.floor(id / 3) * this.pitchZ];
+  },
+};
 function terrain() {
   // Keep the ploughed patch separate so purchasing land only repaints a rectangle.
-  const furrows = paint(660, 490, () => {}),
+  const { originX, originZ } = garden,
+    width = garden.right - originX + 24,
+    height = garden.bottom - originZ + 24;
+  const furrows = paint(width, height, () => {}),
     dirt = furrows.getContext('2d'),
-    beds = dirt.createImageData(660, 490);
+    beds = dirt.createImageData(width, height);
   const canvas = paint(2048, 2048, (c, B, O, P) => {
     const im = c.createImageData(2048, 2048),
       d = im.data,
@@ -136,7 +167,7 @@ function terrain() {
             Math.abs(x + 3.62) - 0.74 + Math.max(0, z, -3 - z),
           ),
           v = Math.abs(x - river) - 1.54 + a * 0.63,
-          f = soil(x + a, z + a);
+          f = i >= originX && i < originX + width && j >= originZ && j < originZ + height;
         let t = 1 + grain * 0.086 + m * 0.113 + l * 0.129 + r(-0.07, 0.07),
           R = 81 + l * 14,
           G = 125 + l * 9,
@@ -148,8 +179,8 @@ function terrain() {
         } else if (f) {
           const grassTone = t;
 
-          let u = (x + 4.29) / 1.205,
-            g = (z - 2.33) / 1.18;
+          const u = ((i - garden.left) % garden.pitchX) / garden.dx - 0.5,
+            g = ((j - garden.top) % garden.pitchZ) / garden.dz - 0.5;
           let dx = u - Math.round(u),
             dz = g - Math.round(g);
           t *=
@@ -157,7 +188,7 @@ function terrain() {
             0.19 * Math.pow(Math.max(Math.abs(dx), Math.abs(dz)) * 2, 6) +
             0.045 * sin(z * 24 + grain + m);
           t += grain * 0.128 + r(-0.087, 0.087);
-          const at = ((j - 1116) * 660 + i - 460) * 4;
+          const at = ((j - originZ) * width + i - originX) * 4;
           beds.data[at] = 120 * t;
           beds.data[at + 1] = 83 * t;
           beds.data[at + 2] = 58 * t;
@@ -189,15 +220,15 @@ function terrain() {
     dirt.putImageData(beds, 0, 0);
     for (let i = 0; i < 27000; i++) {
       let x = r(-13, 13),
-        z = r(-11, 11),
+        z = r(-11, 14),
         u = x * 64 + 1024,
         v = z * 64 + 1024;
       if (soil(x, z)) {
         let b = r(0.35, 2.4);
         dirt.fillStyle = '#49281080';
-        dirt.fillRect(u - 460, v - 1116, b * 2, b);
+        dirt.fillRect(u - originX, v - originZ, b * 2, b);
         dirt.fillStyle = '#e9b780a0';
-        dirt.fillRect(u - 460, v - 1116, b, 1);
+        dirt.fillRect(u - originX, v - originZ, b, 1);
       }
       if (
         Math.abs(z - pathZ(x)) < 0.71 ||
