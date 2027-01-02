@@ -469,7 +469,6 @@ export async function furnishBarn(k) {
     frame() {
       extra.visible = barn.expanded;
     },
-    help: barn.guide + ' · 沿草垫出门',
     objects: [{ box: [bookX, bookZ, 2.13, 0.98, 1.31], label: '管理' + name, use: manage }],
   };
 }

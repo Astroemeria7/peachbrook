@@ -209,8 +209,16 @@ function createFarmer(T, scene, aura) {
   }
   tube(pickaxe, brass, 0, 0, 0.586, 0.048, 0.079).rotation.x = Math.PI / 2;
   const produce = {};
-  for (const id of ['turnip', 'carrot', 'tomato', 'corn', 'pumpkin']) produce[id] = group(crop);
+  for (const id of ['turnip', 'carrot', 'tomato', 'corn', 'pumpkin', 'strawberry']) produce[id] = group(crop);
   const { turnip, carrot, tomato, corn, pumpkin } = produce;
+  const berry = produce.strawberry;
+  ball(berry, 0xec2c4f, 0, 0.029, 0, 0.146, 0.135, 0.146);
+  mesh(berry, new T.ConeGeometry(0.135, 0.183, 10), 0xec2c4f, 0, -0.086, 0, 1, 1, 1).rotation.z = Math.PI;
+  for (let j = 0; j < 6; j++) {
+    const a = (j * Math.PI) / 3;
+    ball(berry, 0x75a236, 0.065 * Math.sin(a), 0.148, 0.065 * Math.cos(a), 0.06, 0.025, 0.054);
+    ball(berry, 0xffdf71, 0.143 * Math.sin(a), 0.016, 0.143 * Math.cos(a), 0.012, 0.019, 0.012);
+  }
   ball(turnip, 0xe95359, 0, -0.01, 0, 0.131, 0.135, 0.13);
   ball(turnip, cream, 0, -0.107, 0, 0.087, 0.078, 0.087);
   for (let i = -2; i <= 2; i++)

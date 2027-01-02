@@ -222,6 +222,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     ground.globalAlpha = 1;
   }
   const floor = surface(pavingCanvas);
+  outside.seasonal(floor);
   put(plane, floor, -5, 0, 0, 86, 32, 1, -PI / 2);
   function card(m, x, z, w, h, y = 0, turn = 0) {
     const rx = h > 2 ? 0.102 : 0.29;
@@ -888,7 +889,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   }
   resident('阿栗', -7.11, -1.855, 0xcd5944, 0x703624, true, [
     '今天第一炉面包刚出炉，还是热的。',
-    '沿着西边的木桥走，就能回到你的牧场。',
+    '今天的面包里，我偷偷多放了一勺蜂蜜。',
   ]);
   resident(
     '小芹',
@@ -897,7 +898,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     teal,
     0x553327,
     false,
-    ['先请松伯把棚修好，我就能把小动物送去啦。', '傍晚来广场吧，灯光落在水里特别好看。'],
+    ['小牛睡着的时候，耳朵还在一抖一抖的。', '傍晚来广场吧，灯光落在水里特别好看。'],
     'livestock',
   );
   resident(
@@ -907,15 +908,15 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     0x49658e,
     0x62433a,
     false,
-    ['今年的苹果长得好，连小鸟也惦记着。', '一块地能种九棵萝卜。想先开哪块，你挑吧。'],
+    ['今年的苹果长得好，连小鸟也惦记着。', '昨夜下过雨，泥土还是香的。'],
     'land',
   );
   resident('桃子', -18.58, -1.74, 0xdc7935, 0x753632, false, [
-    '找松伯的话，认准门口堆着圆木的那家。',
+    '松伯给我刻了只小鸭，一入水就翻肚皮。',
     '我把最大的苹果留给守桥的铜兔了。',
   ]);
   resident('阿舟', 18.52, 1.71, 0x456578, 0x3d2943, false, [
-    '看见远处的红灯笼了吗？往那边走就能喝茶。',
+    '风一吹，茶屋的灯笼就像两尾小金鱼。',
     '听说对着池里的鱼许愿，第一场春雨就会捎来回信。',
   ]);
   const locals = own(new T.InstancedMesh(sphere, base, people.length * 38));
@@ -1045,7 +1046,10 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     world.add(l);
     return l;
   });
+  let season = 0;
   function lighting(light) {
+    season = light.season;
+    petals.material.color.setHex(light.petalColor);
     const { minutes, mix } = light;
     hour = minutes / 60;
     sun.position.copy(outside.dayLight.position);
@@ -1104,7 +1108,8 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         8 - ((i * 3.132 + t * 0.542) % 8),
         ((i * 7.37) % 18) - 9 + 0.72 * cos(i + t * 0.65),
       );
-      pivot.scale.set(0.071, 0.047, 1);
+      const size = season === 1 ? 0.036 : season === 2 ? 0.115 : 0.071;
+      pivot.scale.set(size, season === 3 ? size : size * 0.64, 1);
       pivot.rotation.set(t * 1.7 + i, t + i * 0.63, t * 1.41 + i);
       pivot.updateMatrix();
       petals.setMatrixAt(i, pivot.matrix);
@@ -1135,7 +1140,6 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       },
       ...entrances,
     ],
-    help: '桥头种子店 · 向左回牧场',
     floor: (x, z) => {
       if (x < -36.26) return 0.18;
       const door = entrances.find((d) => abs(x - d.x) < 0.86 && z < d.z + 0.32);

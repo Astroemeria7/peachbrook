@@ -752,6 +752,7 @@ export async function createInterior({
   await pause();
   flush();
   const ground = new T.Mesh(plane, surface(grass));
+  outside.seasonal(ground.material);
   ground.rotation.x = -PI / 2;
   ground.scale.set(40, 28, 1);
   if (!pond) {
@@ -1134,7 +1135,10 @@ export async function createInterior({
     world.add(lamp);
     return lamp;
   });
-  function lighting({ mix }) {
+  let season = 0;
+  function lighting({ mix, petalColor, season: index }) {
+    season = index;
+    petals.material.color.setHex(petalColor);
     for (const [lamp, src] of [
       [sun, outside.dayLight],
       [sky, outside.sky],
@@ -1165,7 +1169,8 @@ export async function createInterior({
         8 - ((t * 0.51 + i * 3.21) % 8),
         8 * sin(i * 1.42) + cos(i + t * 0.68),
       );
-      pivot.scale.set(0.079, 0.042, 1);
+      const size = season === 1 ? 0.036 : season === 2 ? 0.115 : 0.071;
+      pivot.scale.set(size, season === 3 ? size : size * 0.64, 1);
       pivot.rotation.set(t + i, t * 1.67 + i, t * 0.97);
       pivot.updateMatrix();
       petals.setMatrixAt(i, pivot.matrix);
@@ -1193,7 +1198,6 @@ export async function createInterior({
       fedAt = t;
     },
     fov: (a) => (pond ? Math.min(37, Math.max(27, 45 / a)) : Math.min(40, Math.max(29, 54 / a))),
-    help: pond ? '到木栈桥养鱼 · 西北回农场' : '左鸡舍 · 中牛舍 · 右猪舍',
     bindBarn,
     doors: !pond
       ? doors

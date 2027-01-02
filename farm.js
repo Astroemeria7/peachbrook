@@ -244,6 +244,37 @@ async function begin() {
     lantern(x + 0.93, f + 0.79, 1.52);
   }
   const [blossom, canopy, shrub, lupine, daisy, moss] = art.plants.map(cardMat);
+  // One shared calendar uniform. Shift foliage and turf in linear colour space
+  // before lighting, leaving soil, paths, crops and the player untouched.
+  const seasonUniform = { value: 0 };
+  function seasonal(material, foliage = false) {
+    material.customProgramCacheKey = () => (foliage ? 'leaves-v1' : 'grass-v1');
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.seasonIndex = seasonUniform;
+      shader.fragmentShader =
+        'uniform float seasonIndex;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+        #include <map_fragment>
+        if(seasonIndex>0.5){
+          vec3 base=diffuseColor.rgb;
+          float y=dot(base,vec3(.26,.62,.12));
+          float green=smoothstep(.002,.04,base.g-base.r*.92);
+          float pink=smoothstep(.015,.105,base.r-base.g)*smoothstep(.0,.045,base.b-base.g*.60);
+          float mask=${foliage ? 'max(green,pink)' : 'green'};
+          vec3 shifted;
+          if(seasonIndex<1.5) shifted=vec3(.39,1.36,.39)*y;
+          else if(seasonIndex<2.5) shifted=mix(vec3(2.22,.78,.135),vec3(2.04,.315,.066),${foliage ? 'max(pink,.43)' : '0.0'})*y;
+          else shifted=vec3(.74,.86,1.)*${foliage ? 'smoothstep(.016,.23,y)*.66+.055' : 'clamp(y*2.6+.255,.18,.85)'};
+          diffuseColor.rgb=mix(base,shifted,mask);
+        }
+      `,
+        );
+    };
+  }
+  seasonal(meadow.material);
+  for (const m of [blossom, canopy, shrub, lupine, daisy, moss]) seasonal(m, true);
   const flowers = [lupine, daisy, lupine],
     props = art.objects.map(cardMat),
     tiledDormer = tiled('tile', 1.03, 1.16);
@@ -495,7 +526,8 @@ async function begin() {
   const plots = [],
     plant = props[5],
     sprout = props[3];
-  const { crops } = PeachMarket;
+  const { crops, canSow, cycle, stamp } = PeachCrops;
+  const haveSeed = () => canSow(seed, day) && bag[seed + 'Seed'] > 0;
   const starter = 9 * crops.turnip.cost;
   const plantArt = {};
   for (const id of Object.keys(crops))
@@ -539,7 +571,7 @@ async function begin() {
     wet.scale.set(1.11, 1.18, 1);
     wet.position.set(x, 0.012, z);
     scene.add(m, wet);
-    const q = { m, wet, col, row, lot, index: plots.length, state: 0, crop: null, days: 0, open: false };
+    const q = { m, wet, col, row, lot, index: plots.length, ...PeachCrops.plant(), open: false };
     plots.push(q);
     rows[row][col] = q;
   }
@@ -551,12 +583,7 @@ async function begin() {
     // p/extraPlots keep the original empty/dry/wet/ripe states. Saves without
     // crop metadata predate seeds and contained only turnips.
     function restorePlot(q, index, state) {
-      const data = saved.plants?.[index];
-      q.state = state;
-      q.crop = typeof data?.[0] === 'string' && Object.hasOwn(crops, data[0]) ? data[0] : 'turnip';
-      const cycle = crops[q.crop].days;
-      q.days =
-        state === 3 ? cycle : Number.isInteger(data?.[1]) ? Math.max(0, Math.min(cycle - 1, data[1])) : 0;
+      Object.assign(q, PeachCrops.restore(saved.plants?.[index], state, day));
     }
     for (const q of plots) {
       const i = q.index;
@@ -712,7 +739,7 @@ async function begin() {
           yard: next.yard ?? yard,
           ore,
           seed: next.seed ?? seed,
-          plants: plots.map((q) => (q.state ? [q.crop, q.days] : null)),
+          plants: plots.map((q) => (q.state ? [q.crop, q.days, q.cuts, q.missed, q.ripe] : null)),
           p: plots.slice(0, 20).map((q) => q.state),
           extraPlots: plots.slice(20).map((q) => q.state),
         }),
@@ -732,15 +759,17 @@ async function begin() {
         continue;
       }
       const mature = s === 3,
-        progress = q.days / crops[q.crop].days;
+        progress = q.days / cycle(q);
       let a;
       if (q.crop === 'turnip') {
         a = [0, 0.35, 0.64, 0.87][s];
         q.m.material = mature ? plant : s === 2 ? props[4] : sprout;
       } else {
-        const stage = mature ? 2 : progress >= 0.49 ? 1 : 0;
+        const stage = mature ? 2 : q.cuts || progress >= 0.49 ? 1 : 0;
         const size = q.crop === 'corn' ? 1.14 : q.crop === 'pumpkin' ? 1.05 : 0.95;
-        a = size * (mature ? 1 : 0.48 + progress * 0.52 + (s === 2 ? 0.045 : 0));
+        a =
+          size *
+          (mature ? 1 : (q.cuts ? 0.81 + progress * 0.14 : 0.48 + progress * 0.52) + (s === 2 ? 0.045 : 0));
         q.m.material = plantArt[q.crop][stage];
       }
       q.m.scale.set(a, a * 0.89, 1);
@@ -1058,14 +1087,18 @@ void main(){
       return f * f * (3 - 2 * f);
     };
     mood = 2 - ramp(300, 370) - ramp(370, 480) + ramp(960, 1080) + ramp(1080, 1200);
+    const now = PeachCrops.calendar(day);
+    light.season = seasonUniform.value = now.index;
+    light.petalColor = [0xffc6c5, 0xc7df75, 0xff913b, 0xf1f9ff][now.index];
+    petals.material.color.setHex(light.petalColor);
     light.minutes = minutes;
     light.mood = mood;
     pools.forEach((l) => (l.intensity = mix(0, 1.25, 4.6)));
-    color(dayLight.color, 0xffe3bb, 0xffa85a, 0x829aff);
+    color(dayLight.color, [0xffe3bb, 0xffefd6, 0xffd29b, 0xe2eeff][now.index], 0xffa85a, 0x829aff);
     dayLight.intensity = mix(2.66, 2.98, 0.6);
     dayLight.position.set(-9, mix(13, 6, 11), 6);
     color(scene.fog.color, 0xffe7bd, 0xf9a082, 0x414a77);
-    color(sky.color, 0xe3edff, 0xffd6df, 0x99bcff);
+    color(sky.color, [0xe3edff, 0xd2f3ff, 0xffe0bd, 0xc7dcff][now.index], 0xffd6df, 0x99bcff);
     sky.intensity = mix(1.07, 0.98, 0.88);
     waterMat.uniforms.dim.value = mix(1, 0.63, 0.2);
     fx.uniforms.mood.value = mood;
@@ -1073,7 +1106,9 @@ void main(){
     active?.lighting?.(light);
     lights.forEach((l) => (l.material.opacity = mix(0.16, 0.4, 0.64)));
     const pad = (n) => String(Math.floor(n)).padStart(2, '0');
-    $('clock').textContent = '春 ' + day + ' 日　' + pad(minutes / 60) + ':' + pad(minutes % 60);
+    $('time').dataset.season = now.season;
+    $('clock').textContent =
+      now.year + '年 ' + now.season + now.date + '日 ' + pad(minutes / 60) + ':' + pad(minutes % 60);
     $('money').textContent = coins + ' G';
     $('sun').textContent = mood < 0.45 ? '☀' : mood < 1.52 ? '◒' : '☾';
   }
@@ -1129,7 +1164,8 @@ void main(){
     }
     const dt = clockStamp === undefined ? 0 : Math.max(0, (ms - clockStamp) / 1000);
     clockStamp = ms;
-    const prior = Math.floor(minutes);
+    const prior = Math.floor(minutes),
+      previousDay = day;
     minutes += dt;
     if (minutes >= 1440) {
       const laid = PeachFlock.dawn(flock, day, estate.pens[0].size);
@@ -1141,12 +1177,7 @@ void main(){
       ore.mask = 0;
       fishing.cancel();
       let grown = 0;
-      for (const plot of plots)
-        if (plot.state === 2) {
-          plot.days++;
-          plot.state = plot.days >= crops[plot.crop].days ? 3 : 1;
-          if (plot.state === 3) grown++;
-        }
+      for (const plot of plots) if (PeachCrops.midnight(plot, day)) grown++;
       updatePlants();
       save();
       const harvest = [
@@ -1154,9 +1185,9 @@ void main(){
         grown && '作物成熟 ×' + grown,
         laid && '鸡蛋 ×' + laid,
       ].filter(Boolean);
-      say('春 ' + day + ' 日' + (harvest.length ? ' · ' + harvest.join(' · ') : ''));
+      say(stamp(day) + (harvest.length ? ' · ' + harvest.join(' · ') : ''));
     }
-    if (prior !== Math.floor(minutes)) {
+    if (prior !== Math.floor(minutes) || day !== previousDay) {
       refreshTime();
       if (Math.floor(minutes) % 15 === 0) save();
     }
@@ -1244,7 +1275,7 @@ void main(){
     },
     strike(i, position) {
       if (active !== scenes.mine.cached || hero.userData.busy()) return;
-      if (!mining.available(i)) return say('午夜再来');
+      if (!mining.available(i)) return say('矿脉已空');
       hero.userData.perform('mine', position, () => {
         if (!mining.available(i)) return;
         if (!Number.isSafeInteger(bag.copper + 1)) return say('背包已满');
@@ -1274,7 +1305,7 @@ void main(){
     },
     occupied: (id) => active.occupied?.(id, p.x, p.z),
     chooseSeed(id) {
-      if (!Object.hasOwn(crops, id) || !bag[id + 'Seed']) return false;
+      if (!canSow(id, day) || !bag[id + 'Seed']) return false;
       if (!persist({ coins, bag, tools, deliveries, seed: id })) return false;
       seed = id;
       return true;
@@ -1286,7 +1317,7 @@ void main(){
       if (active !== scenes.pond.cached || !near?.pond) return;
       hero.userData.perform('feed', new T.Vector3(near.box[0], 0, near.box[1]));
       active.splash(elapsed, near.box[0] < -1);
-      say('已投喂 · 午夜生长');
+      say('已投喂');
     },
     portraits: art.objects,
     changeLook() {
@@ -1297,7 +1328,7 @@ void main(){
     },
     commit(next) {
       // Equip the first bag bought when no usable seed is selected.
-      if (next.bag && !bag[seed + 'Seed']) {
+      if (next.bag && !haveSeed()) {
         const bought = Object.keys(crops).find((id) => next.bag[id + 'Seed'] > bag[id + 'Seed']);
         if (bought) next = { ...next, seed: bought };
       }
@@ -1328,7 +1359,6 @@ void main(){
     const door = atDoor();
     if (door) return travel(door);
     if (near) use(near);
-    else say(active === farm ? '靠近后互动' : active.help);
   }
   // Keep the cursor preview and the watering action on the same row.
   function sidePlot(q, step) {
@@ -1337,22 +1367,21 @@ void main(){
     return other?.open && other.lot === q.lot && other.state === 1 ? other : null;
   }
   function tend(q) {
-    if (!q) {
-      say('靠近后互动');
-      return;
-    }
+    if (!q) return;
     if (!q.open) return market.estate(-1, q.lot);
     const stage = q.state;
-    if (stage === 0 && !bag[seed + 'Seed']) return market.seeds();
+    if (stage === 0 && !haveSeed()) return market.seeds();
     const id = stage === 0 ? seed : q.crop;
     const c = crops[id];
     if (stage === 2)
       return say(
         c.name +
           ' · 已浇水 · ' +
-          (q.days + 1 === c.days ? '明天成熟' : '还需浇 ' + (c.days - q.days - 1) + ' 天'),
+          (q.days + 1 === cycle(q) ? '明天成熟' : '剩余 ' + (cycle(q) - q.days - 1) + ' 天'),
       );
-    if (stage === 3 && !Number.isSafeInteger(bag[id] + 1)) return say('背包已满');
+    const rank = stage === 3 ? PeachCrops.rank(q, day) : 0;
+    const item = stage === 0 ? id + 'Seed' : PeachCrops.item(id, rank);
+    if (stage === 3 && !Number.isSafeInteger(bag[item] + 1)) return say('背包已满');
     const targets = [q];
     if (stage === 1 && tools.wide) {
       for (const side of [-1, 1]) {
@@ -1361,23 +1390,35 @@ void main(){
       }
     }
     const streams = targets.map((o) => o.m.position.x - q.m.position.x);
-    const before = targets.map(({ state, crop, days }) => ({ state, crop, days }));
-    const item = stage === 0 ? id + 'Seed' : id,
-      previous = bag[item];
+    const before = targets.map(({ state, crop, days, cuts, missed, ripe }) => ({
+      state,
+      crop,
+      days,
+      cuts,
+      missed,
+      ripe,
+    }));
+    const previous = bag[item];
     let result;
     if (stage === 3) {
-      bag[id]++;
-      Object.assign(q, { state: 0, crop: null, days: 0 });
-      result = c.name + ' +1';
+      bag[item]++;
+      const more = PeachCrops.again(q, day);
+      result =
+        PeachCrops.grades[rank] +
+        ' ' +
+        c.name +
+        ' +1' +
+        (more ? ' · 下茬 ' + c.again + ' 天' : c.again ? ' · 末茬' : '');
+      Object.assign(q, more ? PeachCrops.plant(id, q.cuts + 1) : PeachCrops.plant());
     } else if (stage === 0) {
       bag[item]--;
-      Object.assign(q, { state: 1, crop: id, days: 0 });
+      Object.assign(q, PeachCrops.plant(id));
       result = c.name + ' · 已播种';
     } else {
       for (const plot of targets) plot.state = 2;
       result =
         targets.length === 1
-          ? c.name + ' · 已浇水 ' + (q.days + 1) + '/' + c.days
+          ? c.name + ' · 已浇水 ' + (q.days + 1) + '/' + cycle(q)
           : '已浇水 ×' + targets.length;
     }
     if (!save()) {
@@ -1394,6 +1435,7 @@ void main(){
 
   const seedBag = $('seedBag');
   seedBag.onclick = () => market.seeds();
+  $('time').onclick = () => market.calendar();
   $('help').onclick = () => market.map();
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1407,6 +1449,7 @@ void main(){
       market.toggleBag();
       return;
     }
+    if (!e.repeat && e.code === 'KeyC') return market.calendar();
     if (!e.repeat && e.code === 'KeyG') {
       market.map();
       return;
@@ -1508,16 +1551,16 @@ void main(){
   function titleFor(obj) {
     if (!obj.m) return obj.label ?? '抚摸';
     if (!obj.open) return '查看田地';
-    if (!obj.state) return bag[seed + 'Seed'] ? '播种' : '选种';
+    if (!obj.state) return haveSeed() ? '播种' : '选种';
     const c = crops[obj.crop];
-    return obj.state === 2
-      ? c.name + ' · ' + (obj.days + 1) + '/' + c.days
-      : verbs[obj.state] + ' · ' + c.name;
+    if (obj.state === 3) return '收获 · ' + PeachCrops.grades[PeachCrops.rank(obj, day)] + c.name;
+    if (obj.state === 2) return c.name + ' · ' + (obj.days + 1) + '/' + cycle(obj);
+    return '浇水 · ' + c.name + (obj.cuts ? ' 第' + (obj.cuts + 1) + '茬' : '');
   }
   function use(obj) {
     if (market.isOpen() || !obj || crossing || hero.userData.busy()) return;
     if (fishing.active) return fishing.pull();
-    if (!within(obj)) return say('靠近些');
+    if (!within(obj)) return;
     if (obj.to) return travel(obj);
     if (obj.pond) return market.pond();
     if (obj.workshop) return market.workshop();
@@ -1530,12 +1573,12 @@ void main(){
       mouse && !fishing.active && !market.isOpen() && !crossing && !hero.userData.busy()
         ? pickTarget(mouse.x, mouse.y)
         : null;
-    const ok = obj && within(obj);
+    const ok = !!obj && within(obj);
     canvas.style.cursor = obj ? (ok ? 'pointer' : 'not-allowed') : '';
-    const show = !!obj && (!speaking || obj.person !== speaking);
+    const show = ok && (!speaking || obj.person !== speaking);
     if (hoverTag.hidden === show) hoverTag.hidden = !show;
     if (show) {
-      const text = ok ? titleFor(obj) : '靠近些';
+      const text = titleFor(obj);
       if (hoverTag.textContent !== text) hoverTag.textContent = text;
       hoverTag.style.left = Math.min(innerWidth - 122, mouse.x + 15) + 'px';
       hoverTag.style.top = (mouse.y > 55 ? mouse.y - 42 : mouse.y + 22) + 'px';
@@ -1691,7 +1734,6 @@ void main(){
       ],
       visit: [-3.56, 0.68, 0.038, -1.57],
       desk: [5.38, 5.39],
-      guide: '右侧账本',
     },
     {
       id: 'cowshed',
@@ -1706,7 +1748,6 @@ void main(){
       ],
       visit: [0, -1.96, 0.03, Math.PI],
       desk: [-2.69, -3.43],
-      guide: '左窗下的账本',
     },
     {
       id: 'pigsty',
@@ -1721,7 +1762,6 @@ void main(){
       ],
       visit: [4.06, 0.63, 0.046, 0.91],
       desk: [-5.39, 5.38],
-      guide: '左侧账本',
     },
   ].map((barn, pen) => ({
     ...barn,
@@ -1826,13 +1866,15 @@ void main(){
         Math.min(1, Math.max(0, followX - 3));
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
+    const moteScale = [1, 0.54, 1.6, 0.86][light.season];
     pollen.forEach(([a, b, c, s], i) => {
       pivot.position.set(
         a + sin(t * 0.6 + b) * 1.34,
         10 - ((t * 0.56 + b) % 10),
         c + sin(t * 0.7 + a) * 0.69,
       );
-      pivot.scale.set(s, s * 0.63, s);
+      const size = s * moteScale;
+      pivot.scale.set(size, size * (light.season === 3 ? 1 : 0.63), size);
       pivot.rotation.set(t * 1.7 + b, t + c, t * 1.4 + a);
       pivot.updateMatrix();
       petals.setMatrixAt(i, pivot.matrix);
@@ -1840,7 +1882,7 @@ void main(){
     petals.instanceMatrix.needsUpdate = true;
     waterMat.uniforms.t.value = t;
     fireflies.forEach((fire, i) => {
-      fire.visible = mood > 0.01;
+      fire.visible = mood > 0.01 && light.season !== 3;
       if (!fire.visible) return;
       const f = t * 0.72 + i * 2.63,
         a = 0.5 + 0.5 * sin(f * 2.91);
@@ -1872,7 +1914,6 @@ void main(){
     fov: (a) => Math.min(37, Math.max(26, 46 / a)),
     objects: [fishingSpot, flowerCart],
     lighting: (light) => paddocks?.lighting(light),
-    help: '北边畜棚 · 南下鱼塘 · 过桥进镇',
     doors: [
       {
         x: 2.38,
@@ -1947,14 +1988,14 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=10' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=11' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=7' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=8' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=7' + suffix);
+  const valley = (suffix) => import('./valley.js?v=8' + suffix);
   async function barnInterior(suffix) {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=2' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=3' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishBarn) };
   }
   const scenes = {
@@ -1963,8 +2004,8 @@ void main(){
     ),
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
-    mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=6' + suffix), parent: 'farm' },
+    mine: { load: (suffix) => import('./mine.js?v=2' + suffix), parent: 'farm', track: 'cottage' },
+    town: { load: (suffix) => import('./town.js?v=7' + suffix), parent: 'farm' },
     seedshop: { load: shop, parent: 'town' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
@@ -2027,6 +2068,7 @@ void main(){
         ),
       foliage: [shrub, lupine, daisy, moss],
       outside: {
+        seasonal,
         blossom,
         canopy,
         boards,
@@ -2352,11 +2394,13 @@ void main(){
     const inGarden = active === farm && p.z > 1 && p.x < 1.65 && !fishing.active;
     if (seedBag.hidden === inGarden) seedBag.hidden = !inGarden;
     if (inGarden) {
-      const amount = bag[seed + 'Seed'];
+      const amount = haveSeed() ? bag[seed + 'Seed'] : 0;
       const text = amount ? crops[seed].name + ' × ' + amount + ' ▾' : '种子袋 ▾';
       if (seedBag.textContent !== text) seedBag.textContent = text;
     }
     const label = door?.label ?? near?.label ?? action;
+    const actionable = !!(door || near || fishing.active);
+    if ($('act').hidden === actionable) $('act').hidden = !actionable;
     if ($('verb').textContent !== label) $('verb').textContent = label;
     const passingNow = door && !locked(door) && running && passing(door, x, z);
     if (!passingNow || blockedDoor !== door) blockedDoor = null;

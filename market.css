@@ -8,21 +8,20 @@
   position: fixed;
   margin: auto 4vw auto auto;
   inset: 0;
-  width: min(388px, 94vw);
+  width: min(426px, 94vw);
   max-width: 94vw;
   max-height: 92dvh;
-  padding: 0 14px 14px;
-  color: #4d2b1b;
-  border: 3px solid #522a1a;
-  border-radius: 16px;
-  background: linear-gradient(#ffefcd, #f4d39b);
-  box-shadow:
-    inset 0 0 0 2px #ffc773,
-    inset 0 0 0 5px #8b4b2d,
-    0 8px 26px #220e1180;
+  padding: 0 22px 21px;
+  color: #49372b;
+  border: 1px solid #f5dcb0;
+  border-radius: 18px;
+  background: #fff9eb;
+  box-shadow: 0 12px 42px #24120eb0;
   font:
-    600 15px/1.4 system-ui,
+    500 15px/1.5 system-ui,
     sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
   touch-action: pan-y;
 }
@@ -58,57 +57,69 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 13px 11px 16px;
-  background: linear-gradient(var(--accent), var(--deep));
-  border-radius: 11px 11px 0 0;
-  color: #fff6d8;
-  margin: 4px -10px 10px;
-  border-bottom: 2px solid #f3b253;
-  box-shadow: 0 2px 0 #6b361b;
+  padding: 17px 0 12px;
+  color: var(--deep);
+}
+#market .shopHead > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
 }
 #market h2 {
   font:
-    bold 21px/1.25 'Songti SC',
+    bold 22px/1.4 'Songti SC',
     serif;
-  letter-spacing: 2px;
-  margin: 1px 0 0;
+  letter-spacing: 1px;
+  margin: 0;
 }
-#market .shopHead small {
-  font-size: 12px;
-  color: #ffe2a3;
-  letter-spacing: 2px;
+#market #clerk {
+  font-size: 13px;
+  color: #806848;
+}
+#market[data-kind='bag']:not([data-page='calendar'], [data-page='seeds']) #clerk,
+#market:is([data-page='buy'], [data-page='sell'], [data-page='order']) #clerk {
+  display: none;
 }
 #market #wallet {
   font:
-    bold 16px Georgia,
+    bold 17px Georgia,
     serif;
-  background: #34191080;
-  border: 1px solid #ffdc8e85;
-  padding: 5px 9px;
-  border-radius: 14px;
   margin-left: auto;
   white-space: nowrap;
-  color: #ffe598;
+  color: #815520;
 }
 #market #wallet:before {
   content: '◉ ';
-  color: #ffc765;
+  color: #cc8e28;
+}
+#market:is([data-page='calendar'], [data-page='seeds'], [data-page='map'], [data-page='chat']) #wallet {
+  display: none;
+}
+
+#market:is([data-page='calendar'], [data-page='seeds'], [data-page='map'], [data-page='chat']) #leave {
+  margin-left: auto;
 }
 #market button {
   justify-content: center;
   gap: 0;
-  background: linear-gradient(#ffedc5, #eec48a);
-  border: 1px solid #94572e;
-  box-shadow:
-    inset 0 1px #fff6db,
-    0 2px #b5753c;
+  background: #f4e9cf;
+  border: 1px solid transparent;
+  box-shadow: none;
   text-shadow: none;
-  color: #582b16;
+  color: #60482f;
   font: inherit;
-  min-height: 38px;
+  min-height: 40px;
   padding: 6px 10px;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
   touch-action: manipulation;
+}
+#market button:hover {
+  filter: none;
+}
+@media (hover: hover) {
+  #market button:not(:disabled):hover {
+    filter: brightness(0.96);
+  }
 }
 #market button:focus-visible {
   outline: 3px solid #e38217;
@@ -122,37 +133,31 @@
   cursor: default;
 }
 #market #leave {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 50%;
   font: 24px/1 Arial;
-  color: #ffe7b5;
-  background: #33171354;
-  border: 1px solid #ffdfa18c;
-  box-shadow: none;
+  color: #81664d;
+  background: #a0784314;
   padding: 2px;
 }
 #choices,
 #bagTabs {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   flex: none;
-  margin: 2px 0;
+  margin: 0 0 6px;
 }
 #market :is(#choices, #bagTabs) button {
   flex: 1;
   padding-inline: 2px;
   white-space: nowrap;
 }
-#choices button[aria-pressed='true'],
-#bagTabs button[aria-pressed='true'],
 #market .request button,
 #market #trade {
-  background: linear-gradient(var(--accent), var(--deep));
-  color: #fff4ce;
-  box-shadow:
-    inset 0 0 0 1px #ffdd9866,
-    0 2px #654025;
-  border-color: #59351b;
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
 }
 #stock {
   display: grid;
@@ -167,22 +172,84 @@
   scrollbar-width: thin;
 }
 #market .goods {
-  background: #fff5d9cf;
-  border: 1px solid #c08a51;
+  background: transparent;
+  border: 1px solid transparent;
   display: flex;
   align-items: center;
   text-align: left;
+  justify-content: flex-start;
   box-shadow: none;
-  gap: 12px;
-  border-radius: 8px;
-  padding: 7px 12px;
-  min-height: 54px;
+  gap: 14px;
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-height: 58px;
   touch-action: pan-y;
 }
 #market .goods[aria-pressed='true'] {
-  background: #fff9e4;
+  background: #f6e6bd;
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, #fff9eb);
+  color: var(--deep);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+#market[data-page='buy'] .goods small {
+  font-size: 13px;
+  color: #785f46;
+}
+#market[data-page='bag']:has(.goods) #receipt {
+  display: block;
+  min-height: 1.5em;
+  margin-top: 8px;
+}
+#market[data-page='bag'] {
+  width: min(482px, 94vw);
+}
+#market[data-page='bag'] #stock:has(.goods) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+#market[data-page='bag'] .goods {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 108px;
+  padding: 14px 2px 8px;
+  gap: 4px;
+  font-size: 13px;
+  text-align: center;
+}
+#market[data-page='bag'] .goods:not([aria-pressed='true']) {
+  background: #f6edd9;
+}
+#market[data-page='bag'] .goods svg {
+  width: 39px;
+  height: 39px;
+}
+#market[data-page='bag'] .goods strong {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  font: 600 12px system-ui;
+  color: #78542e;
+}
+#market[data-page='bag'] .goods small {
+  font-size: 12px;
+  line-height: 1.1;
+}
+@media (max-width: 450px) {
+  #market[data-page='bag'] #stock:has(.goods) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+}
+#market #stock:not(:has(*)) {
+  text-align: center;
+  color: #7a6044;
+  padding: 20px 0;
+}
+#market .goods strong {
+  white-space: nowrap;
 }
 #market .goods small {
   display: block;
@@ -222,12 +289,12 @@
   letter-spacing: 0;
 }
 #receipt {
-  margin: 10px 0 2px;
+  margin: 15px 0 0;
   text-align: center;
   color: var(--deep);
   font-size: 14px;
 }
-body:has(#market[open]) footer {
+body:has(#market[open]) :is(footer, header, #msg, #hover) {
   visibility: hidden;
 }
 @media (max-width: 850px) {
@@ -259,14 +326,13 @@ body:has(#market[open]) footer {
 @media (max-width: 370px), (max-height: 510px) {
   #market {
     font-size: 13px;
-    padding: 0 11px 11px;
+    padding: 0 14px 15px;
   }
   #market h2 {
     font-size: 17px;
   }
   #market .shopHead {
-    padding: 6px 10px;
-    margin: 4px -7px 6px;
+    padding: 10px 0;
   }
   #market #wallet {
     font-size: 14px;
@@ -323,7 +389,7 @@ body:has(#market[open]) footer {
   padding: 8px 4px 4px;
 }
 #market .request + .request {
-  border-top: 1px dashed #bb8654;
+  border-top: 1px solid #e6d7ba;
 }
 #market .request h3 {
   font-size: 16px;
@@ -405,12 +471,6 @@ body:has(#market[open]) footer {
   --deep: #154c4a;
   --accent: #316c67;
   margin: auto;
-}
-#market .baitRule {
-  font-size: 14px;
-  line-height: 1.6;
-  margin: 0 2px 5px;
-  color: #63391e;
 }
 #market[data-page='bait'] #stock button {
   margin: 0 0 4px;
@@ -585,8 +645,7 @@ body:has(#market[open]) footer {
   --deep: #274e43;
 }
 #market[data-page='estate'] .shopHead {
-  margin: 4px -16px 12px;
-  padding: 13px 16px;
+  padding: 16px 0;
 }
 #market[data-page='estate'] #clerk {
   display: none;
@@ -595,11 +654,11 @@ body:has(#market[open]) footer {
   background: none;
   box-shadow: none;
   border: none;
-  color: #ffedc4;
+  color: var(--deep);
   font-size: 14px;
   min-height: 34px;
   padding: 0 12px 0 0;
-  border-right: 1px solid #ffffff45;
+  border-right: 1px solid #cab99d;
   border-radius: 0;
 }
 #market[data-page='estate'] #stock {
@@ -630,8 +689,7 @@ body:has(#market[open]) footer {
   grid-template-columns: 1fr 1fr;
   align-items: center;
   gap: 24px;
-  background: #fff3d5;
-  border: 1px solid #c89c60;
+  background: #f8f0dc;
   border-radius: 10px;
   padding: 20px;
 }
@@ -902,6 +960,7 @@ body:has(#market[open]) footer {
   padding: 6px 10px;
   color: #ffecb5;
 }
+#act[hidden],
 #seedBag[hidden] {
   display: none;
 }
@@ -920,5 +979,145 @@ body:has(#market[open]) footer {
   #market .goods svg {
     width: 28px;
     flex: none;
+  }
+}
+
+#time[data-season='夏'] > span {
+  background: linear-gradient(#f2ffcf, #b5d88d);
+}
+#time[data-season='秋'] > span {
+  background: linear-gradient(#ffe8b7, #efa564);
+}
+#time[data-season='冬'] > span {
+  background: linear-gradient(#f1fcff, #b9d7e9);
+}
+#time #clock {
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+#market[data-page='calendar'] {
+  width: min(460px, 95vw);
+  margin: auto;
+  --accent: #aa5b46;
+  --deep: #743732;
+}
+#market[data-page='calendar'][data-season='夏'] {
+  --accent: #628341;
+  --deep: #304e35;
+}
+#market[data-page='calendar'][data-season='秋'] {
+  --accent: #b3632e;
+  --deep: #854027;
+}
+#market[data-page='calendar'][data-season='冬'] {
+  --accent: #547497;
+  --deep: #344867;
+}
+#market .plotsMenu,
+#market :is(#choices, #bagTabs) {
+  gap: 0;
+  border-bottom: 1px solid #e5d8bd;
+}
+#market :is(.plotsMenu, #choices, #bagTabs) button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 42px;
+  color: #80694f;
+  font-weight: 500;
+}
+#market :is(.plotsMenu, #choices, #bagTabs) button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--deep);
+  font-weight: 700;
+}
+#market[data-page='calendar'] #stock {
+  gap: 13px;
+  margin-top: 0;
+}
+#market[data-page='calendar'] .shopHead > div {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+}
+#market[data-page='calendar'] #clerk {
+  order: 2;
+}
+#market[data-page='calendar'] #clerk,
+#market[data-page='seeds'] #clerk {
+  font-size: 13px;
+}
+
+.almanac {
+  border-spacing: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-size: 14px;
+}
+.almanac th {
+  font-size: 13px;
+  color: var(--deep);
+  font-weight: 500;
+  color: #83674d;
+  padding: 7px 0;
+}
+.almanac td {
+  padding: 12px 1px;
+  border-bottom: 1px solid #eddfc8;
+}
+.almanac td span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+.almanac svg {
+  width: 28px;
+  height: 28px;
+}
+.almanac td:last-child {
+  color: #a85112;
+}
+.almanac small {
+  font-size: 11px;
+  display: block;
+  color: #88603c;
+}
+#market .goods:disabled {
+  cursor: default;
+  opacity: 0.64;
+}
+#market[data-kind='seedshop'] .goods small {
+  letter-spacing: 0;
+}
+@media (max-width: 400px) {
+  .almanac,
+  .almanac th {
+    font-size: 12px;
+  }
+  .almanac svg {
+    width: 22px;
+  }
+  #time #clock {
+    font-size: 12px;
+  }
+  #act {
+    letter-spacing: 0;
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 355px) {
+  #time #clock {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  #bag span {
+    display: none;
+  }
+  #market .goods small {
+    line-height: 1.25;
   }
 }

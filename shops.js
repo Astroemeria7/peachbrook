@@ -63,7 +63,6 @@ export async function furnishShop(k) {
     accent = seed ? 0x6c823d : bakery ? clay : flower ? jade : navy;
   const room = {
     name: seed ? '种子店' : woodshop ? '木工坊' : tea ? '茶屋' : bakery ? '面包房' : flower ? '花舍' : '公所',
-    help: '沿红毯出门',
     objects: [],
     focus: [0, 2, -2, 0xffb05f, 6],
   };
@@ -174,7 +173,7 @@ export async function furnishShop(k) {
           );
       }
     }
-    inspect(4.28, -0.06, 3.47, 1.75, 1.42, '看幼苗', '土摸起来干了，就该浇水啦。每天浇一次就够了。');
+    inspect(4.28, -0.06, 3.47, 1.75, 1.42, '看幼苗', '嫩叶上挂着一颗水珠。');
     for (let i = 0; i < 3; i++) {
       const x = 4.32 + i * 0.8,
         z = 2.74 - 0.17 * (i % 2);
@@ -752,7 +751,6 @@ export async function furnishShop(k) {
       cyl(brass, -0.76 + 0.162 * cos(angle), 1.35 + 0.162 * sin(angle), -0.98, 0.034, 0.073, angle);
     }
     room.objects.push({ box: [0, -1.071, 5.39, 1.19, 1.62], label: '农具工坊', workshop: true });
-    room.help = '柜台打造农具 · 沿红毯出门';
     for (const s of [-1, 1]) {
       const x = 4.81 * s;
       table(x, 1.641, 2.747, 0.804, 1.366);
@@ -808,7 +806,7 @@ export async function furnishShop(k) {
         }
       }),
     );
-    inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '往西有木工坊、面包房和种子店，往东是花舍和茶屋。');
+    inspect(-4.81, -1.09, 2.72, 0.42, 2.14, '看地图', '旧地图上，桃溪还拐了个大弯。');
     inspect(4.81, -1.09, 2.72, 0.42, 2.14, '读公告', '今日集市 · 喷泉广场');
   }
   if (flower) addKeeper(k, room, 3.61, -2.035, [4.18, -0.53, 3.97, 1.38, 1.86]);

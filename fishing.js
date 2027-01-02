@@ -144,7 +144,6 @@ const PeachFishing = (() => {
         angle: Math.atan2(pool.x - hero.position.x, pool.z - hero.position.z),
         pitch: 0.2,
       };
-      notice(mode === 'release' ? '练竿 · 钓到后放生' : '等浮标下沉再提竿');
     }
     function stop(message) {
       if (!cast) return;
@@ -159,7 +158,7 @@ const PeachFishing = (() => {
     }
     function pull() {
       if (!cast || cast.phase === 'reel' || cast.age < 0.32) return;
-      if (cast.phase !== 'bite') return stop('太早啦 · 再试一次');
+      if (cast.phase !== 'bite') return stop('空钩');
       const fish = landFish(cast.mode);
       if (!fish) return stop('无法收鱼');
       if (fish.failed) return stop('未能存档，已放生 · 未扣款');
@@ -190,7 +189,7 @@ const PeachFishing = (() => {
       if (cast.phase === 'wait' && cast.age >= cast.bite) {
         cast.phase = 'bite';
         strike.visible = true;
-        notice('咬钩了！快提竿');
+        notice('咬钩了！');
       }
       if (cast.phase === 'bite' && cast.age > cast.bite + 1.65) return stop('鱼游走了');
       if (cast.phase === 'reel') {

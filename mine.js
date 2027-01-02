@@ -379,7 +379,6 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
     world,
     indoor: true,
     objects: deposits,
-    help: '采集铜矿 · 沿铁轨向下离开',
     textures: [groundMap],
     doors: [
       {

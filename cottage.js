@@ -643,7 +643,6 @@ export async function createInterior(
     let stokedUntil = 0;
     return {
       name: '农舍',
-      help: '沿红毯出门',
       focus: [fx, 1.03, -2.16, 0xff8326, 6.1],
       lighting(minutes) {
         const a = (minutes * pi) / 360,
@@ -686,7 +685,7 @@ export async function createInterior(
         {
           box: [0, -3.46, 2, 1.02, 3.1],
           label: '翻阅',
-          use: () => say('浇水后，次日收获。'),
+          use: () => say('书页里夹着一朵干桃花。'),
         },
         { box: [-2.39, 0.96, 1.87, 1.36, 1.36], label: '喝茶', use: () => say('热茶里有淡淡的桃花香') },
         { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看', use: () => say('灶台上温着一壶桃花茶') },
@@ -1047,7 +1046,6 @@ export async function createInterior(
     ],
     decorate: furnish ? undefined : decorate,
     occupied: (id, x, z) => solid.some((box) => box[4].name === id && overlaps(box, x, z)),
-    help: room.help,
     objects: room.objects,
     indoor: true,
     fov: (a) => Math.min(26, Math.max(barn ? 23.9 : 21.7, 35.4 / a)),

@@ -436,6 +436,33 @@ function cropSprite(id, stage) {
             dark,
           );
         }
+    } else if (id === 'strawberry') {
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        leaf(24, 31, 19 * sin(a), 16 * cos(a) - 6, 8);
+      }
+      for (const [x, y] of [
+        [11, 27],
+        [25, 20],
+        [34, 33],
+        [19, 38],
+      ]) {
+        if (young || !ripe) {
+          if (young && x !== 25) continue;
+          for (let k = 0; k < 5; k++) O(x + 3 * cos(k * 1.257), y + 3 * sin(k * 1.257), 2.5, 2.5, '#fffbe9');
+          O(x, y, 2, 2, '#ffbe38');
+        } else {
+          P(
+            [x - 6, y - 4, x - 3, y - 7, x + 4, y - 7, x + 7, y - 3, x + 5, y + 2, x, y + 7, x - 5, y + 2],
+            '#871530',
+          );
+          fruit(x, y - 2, 5, 4, '#c31c39', '#ec2649', '#ff5960');
+          P([x - 5, y - 1, x + 5, y - 1, x, y + 6], '#ee274d');
+          for (const dx of [-3, 0, 3]) B(x + dx, y + (dx ? -1 : 2), 1, 2, '#ffe485');
+          leaf(x, y - 5, -6, -2, 2);
+          leaf(x, y - 5, 5, -3, 2);
+        }
+      }
     } else if (id === 'carrot') {
       if (!young) {
         P([14, 29, 17, 22, 30, 22, 34, 29, 27, 43, 23, 46, 17, 39], '#8d381b');
