@@ -76,7 +76,7 @@
   font-size: 13px;
   color: #806848;
 }
-#market[data-kind='bag']:not([data-page='calendar'], [data-page='seeds']) #clerk,
+#market[data-kind='bag']:not([data-page='calendar'], [data-page='seeds'], [data-page='computer']) #clerk,
 #market:is([data-page='buy'], [data-page='sell'], [data-page='order']) #clerk {
   display: none;
 }
@@ -1120,4 +1120,166 @@ body:has(#market[open]) :is(footer, header, #msg, #hover) {
   #market .goods small {
     line-height: 1.25;
   }
+}
+/* Workshop and computer use the same controls as the shop. */
+#market:is([data-page='workshop'], [data-page='station']) #clerk,
+#market:is([data-page='computer'], [data-page='station']) #wallet {
+  display: none;
+}
+#market:is([data-page='computer'], [data-page='station']) #leave {
+  margin-left: auto;
+}
+#market:is([data-page='computer'], [data-page='station'], [data-page='dispatch']) {
+  --accent: #437665;
+  --deep: #264f45;
+}
+#market[data-page='computer'] {
+  width: min(456px, 94vw);
+}
+#market .perform {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  min-height: 44px;
+  width: 100%;
+}
+#market #dispatch {
+  margin-top: 14px;
+  flex: none;
+}
+#market .cargo,
+#market .telemetry,
+#market .metals,
+#market .metals span,
+#market .schematic,
+#market .readings {
+  display: flex;
+  align-items: center;
+}
+#market .cargo {
+  padding: 4px 6px;
+  border-radius: 11px;
+}
+#market .cargo[data-selected='yes'] {
+  background: #e6efdc;
+}
+#market .cargo .loadAll {
+  background: none;
+  text-align: left;
+  justify-content: start;
+  flex: 1;
+  gap: 10px;
+  padding: 3px;
+  touch-action: pan-y;
+}
+#market :is(.cargo, .telemetry) small {
+  display: block;
+  font-size: 12px;
+  color: #816044;
+}
+#market .unit {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 18px;
+}
+#market .qty {
+  min-width: 32px;
+  text-align: center;
+}
+#market .telemetry {
+  gap: 12px;
+  padding: 8px 6px;
+  border-bottom: 1px solid #ebdfc9;
+}
+#market .telemetry b {
+  margin-left: auto;
+  color: var(--deep);
+  font-size: 14px;
+}
+#market .schematic {
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+}
+#market .schematic svg {
+  width: 62px;
+  height: 62px;
+}
+#market .metals {
+  gap: 14px;
+  justify-content: center;
+  padding-bottom: 14px;
+  font-size: 14px;
+}
+#market .metals span {
+  gap: 5px;
+}
+#market .short {
+  color: #a43f26;
+}
+#market .muted {
+  text-align: center;
+  color: #896345;
+  padding: 10px;
+}
+#market .meter {
+  background: #eee2c7;
+  height: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 6px;
+}
+#market .meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+#market[data-page='station'] .goods svg:last-child {
+  margin-left: auto;
+}
+#market .readings {
+  margin: 10px 0;
+  padding: 14px 0;
+  background: #e8eddb;
+  border-radius: 12px;
+}
+#market .readings div {
+  flex: 1;
+  text-align: center;
+}
+#market .readings b {
+  display: block;
+  font: bold 23px Georgia;
+  color: var(--deep);
+}
+#market .readings small {
+  color: #5e6858;
+}
+@media (max-width: 400px) {
+  #market .cargo .loadAll {
+    gap: 5px;
+  }
+  #market .unit {
+    width: 32px;
+  }
+  #market .metals {
+    gap: 10px;
+    font-size: 13px;
+  }
+  #market .cargo svg {
+    flex: none;
+    width: 28px;
+  }
+}
+
+#market[data-page='computer'] #clerk {
+  display: block;
+  order: 2;
+  letter-spacing: 0;
+}
+#market[data-page='computer'] .shopHead > div {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 14px;
 }

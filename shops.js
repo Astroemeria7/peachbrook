@@ -750,7 +750,7 @@ export async function furnishShop(k) {
       const angle = (PI * (i + 0.5)) / 8;
       cyl(brass, -0.76 + 0.162 * cos(angle), 1.35 + 0.162 * sin(angle), -0.98, 0.034, 0.073, angle);
     }
-    room.objects.push({ box: [0, -1.071, 5.39, 1.19, 1.62], label: '农具工坊', workshop: true });
+    addKeeper(k, room, 0, -2.45, [0, -1.071, 5.39, 1.19, 1.62]);
     for (const s of [-1, 1]) {
       const x = 4.81 * s;
       table(x, 1.641, 2.747, 0.804, 1.366);
@@ -817,12 +817,20 @@ export async function furnishShop(k) {
 function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, counter) {
   const baker = id === 'bakery',
     seeds = id === 'seedshop',
+    smith = id === 'hall',
     carpenter = id === 'woodshop',
     host = id === 'teahouse',
     scale = 1.15;
   const body = [x, z, 1, 0.71, baker ? 2.08 : 1.88];
   const person = { merchant: id, baker, x, z, height: body[4] + 0.04, wave: -10, targets: [body, counter] };
-  for (const box of person.targets) room.objects.push({ person, box, merchant: true, label: '店主' });
+  for (const box of person.targets)
+    room.objects.push({
+      person,
+      box,
+      merchant: true,
+      workshop: smith,
+      label: smith ? '阿砚 · 打造' : '店主',
+    });
   block(x, z, 0.56, 0.46);
   shadow(x, z, 1.4, 0.91);
   const mesh = own(new T.InstancedMesh(sphere, own(new T.MeshLambertMaterial()), 64));
@@ -832,7 +840,17 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
   const pivot = new T.Object3D(),
     tint = new T.Color();
   const hair = carpenter ? 0x98816b : host ? 0x31202e : baker ? 0x8b4123 : 0x532f31,
-    cloth = seeds ? 0x648738 : carpenter ? 0x35567d : host ? 0xa24061 : baker ? 0xb13e2c : 0x267d73,
+    cloth = smith
+      ? 0x934a31
+      : seeds
+        ? 0x648738
+        : carpenter
+          ? 0x35567d
+          : host
+            ? 0xa24061
+            : baker
+              ? 0xb13e2c
+              : 0x267d73,
     skin = 0xffbe89,
     ivory = 0xfff1ce;
   const { sin, cos } = Math;
@@ -897,6 +915,14 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
       piece(0x799642, 0, y + 0.395, 0, 0.784, 0.129, 0.766);
       piece(0xfed150, 0.281, y + 0.409, 0.275, 0.16, 0.175, 0.159);
       piece(0xc76529, 0, y - 0.484, 0.26, 0.296, 0.21, 0.068);
+    } else if (smith) {
+      piece(0x353c4a, 0, y + 0.34, 0.042, 0.94, 0.29, 0.84);
+      for (const s of [-1, 1]) {
+        piece(0xd59643, s * 0.18, y + 0.318, 0.398, 0.338, 0.265, 0.138);
+        piece(0x457580, s * 0.18, y + 0.318, 0.443, 0.245, 0.18, 0.097);
+      }
+      piece(0x523a32, 0, y - 0.516, 0.199, 0.58, 0.56, 0.19);
+      piece(0xffc55b, 0.155, y - 0.418, 0.297, 0.08, 0.08, 0.031);
     } else if (carpenter) {
       piece(0x294568, 0, y + 0.369, 0, 0.88, 0.34, 0.79);
       piece(0x41648a, 0, y + 0.284, 0.286, 0.901, 0.082, 0.43);

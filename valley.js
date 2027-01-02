@@ -347,6 +347,8 @@ export async function createInterior({
   }
   await pause();
   if (!pond) {
+    shade(...pasture.shipping, 2.7, 1.52);
+    block(...pasture.shipping, 1.49, 0.95);
     shed(0, -7.92, 5.64, 2.96, 0xad3930, 0xffdea5, 1);
     shed(-pitch, -7.69, 5.21, 2.41, 0xe5ad64, walnut, 0);
     shed(pitch, -7.74, 5.28, 2.6, 0x458171, cream, 2);
@@ -387,7 +389,7 @@ export async function createInterior({
         arrival: [0, 2.63 + barn.extraDepth, 2],
         returnAt: [wx, wz + 1.33, 0],
         get label() {
-          return (pasture.state().estate.pens[k].level ? '进入' : '查看') + barn.name;
+          return pasture.state().estate.pens[k].level ? '进入' + barn.name : barn.name + '未开放';
         },
       });
       let slide = 0,

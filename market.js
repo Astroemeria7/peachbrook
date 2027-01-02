@@ -98,7 +98,7 @@ const PeachMarket = (() => {
     egg: { name: '鸡蛋', sell: 12 },
     milk: { name: '鲜奶', sell: 16 },
     truffle: { name: '松露', sell: 24 },
-    copper: { name: '铜矿', sell: 5 },
+
     dace: { name: '银溪鱼', sell: 4 },
     carp: { name: '金鲫', sell: 8 },
     trout: { name: '桃花鳟', sell: 14 },
@@ -119,6 +119,109 @@ const PeachMarket = (() => {
       };
     });
     goods[id + 'Seed'] = { name: c.name + '种子', crop: id, buy: c.cost, sell: c.cost / 2 };
+  }
+  // A finished product keeps its ingredient's star premium. Each station
+  // holds one batch, even across midnight, room eviction and save reloads.
+  const metals = {
+    copper: { name: '铜矿', sell: 5, colors: [0xffa15b, 0xf58442, 0xffcc85, 0xcf5525] },
+    iron: { name: '铁矿', sell: 8, colors: [0x7d9fc0, 0x7492ae, 0xc3d9eb, 0x435e84] },
+    tin: { name: '锡矿', sell: 10, colors: [0x9fead7, 0xadf5f4, 0x6fbdc5, 0xeee8ff] },
+  };
+  Object.assign(goods, metals);
+  const veins = ['copper', 'iron', 'copper', 'tin', 'iron', 'tin'];
+  const stations = {
+    cellar: { name: '酿酒桶', verb: '酿酒', fee: 125, need: { copper: 3, iron: 2 }, duration: 180 },
+    press: { name: '罐头机', verb: '装罐', fee: 80, need: { iron: 1, tin: 2 }, duration: 90 },
+    stove: { name: '料理灶', verb: '烹饪', fee: 55, need: { copper: 2, iron: 1 }, duration: 45 },
+  };
+  const recipes = {};
+  for (const [station, raw, key, name, gain, tint] of [
+    ['cellar', 'strawberry', 'berryWine', '草莓酒', 36, '#d14d6a'],
+    ['cellar', 'corn', 'cornWine', '玉米酒', 42, '#ebb346'],
+    ['cellar', 'tomato', 'redWine', '番茄酒', 34, '#af373c'],
+    ['press', 'turnip', 'pickles', '酸萝卜罐头', 11, '#eac977'],
+    ['press', 'carrot', 'sweetRoot', '胡萝卜罐头', 16, '#fa993e'],
+    ['press', 'tomato', 'tomatoTin', '番茄罐头', 21, '#d65136'],
+    ['press', 'strawberry', 'berryJam', '草莓果酱', 20, '#cd4257'],
+    ['press', 'pumpkin', 'squashTin', '南瓜罐头', 28, '#efa332'],
+    ['stove', 'egg', 'omelet', '煎蛋卷', 11, '#ffbe42'],
+    ['stove', 'milk', 'pudding', '牛奶布丁', 12, '#ffe8b3'],
+    ['stove', 'truffle', 'roast', '烤松露', 18, '#845038'],
+    ['stove', 'pumpkin', 'soup', '南瓜浓汤', 20, '#ec9027'],
+    ['stove', 'corn', 'roastCorn', '烤玉米', 16, '#ffce54'],
+    ['stove', 'dace', 'grill', '香煎银溪鱼', 8, '#e6b071'],
+    ['stove', 'carp', 'stew', '金鲫汤', 10, '#efaa58'],
+    ['stove', 'trout', 'fillet', '桃花鳟排', 13, '#e58360'],
+  ]) {
+    for (let rank = 0; rank < (crops[raw] ? 3 : 1); rank++) {
+      const input = item(raw, rank),
+        output = item(key, rank);
+      recipes[output] = { station, input, tint };
+      goods[output] = { name: (rank ? grades[rank] + ' ' : '') + name, sell: goods[input].sell + gain, rank };
+    }
+  }
+  const minute = (w) => (w.day - 1) * 1440 + Math.floor(w.minutes);
+  function restoreWorks(data, now) {
+    const result = {};
+    for (const [id, s] of Object.entries(stations)) {
+      const job = data?.[id];
+      if (!job || typeof job !== 'object' || Array.isArray(job)) continue;
+      result[id] = {};
+      if (
+        typeof job.output === 'string' &&
+        recipes[job.output]?.station === id &&
+        Number.isSafeInteger(job.count) &&
+        job.count >= 1 &&
+        job.count <= 9 &&
+        Number.isSafeInteger(job.end) &&
+        job.end >= 0 &&
+        job.end <= now + s.duration
+      ) {
+        result[id] = { output: job.output, count: job.count, end: job.end };
+      }
+    }
+    return result;
+  }
+  function craft(w, id) {
+    if (!Object.hasOwn(stations, id) || w.works[id]) return null;
+    const { fee, need } = stations[id],
+      bag = { ...w.bag };
+    if (w.coins < fee) return null;
+    for (const [key, n] of Object.entries(need)) {
+      if (!(bag[key] >= n)) return null;
+      bag[key] -= n;
+    }
+    return { ...w, bag, coins: w.coins - fee, works: { ...w.works, [id]: {} } };
+  }
+  function processBatch(w, id, output, count) {
+    if (!Object.hasOwn(stations, id) || !w.works[id] || w.works[id].output || recipes[output]?.station !== id)
+      return null;
+    const { input } = recipes[output];
+    if (!Number.isInteger(count) || count < 1 || count > 9 || !(w.bag[input] >= count)) return null;
+    return {
+      ...w,
+      bag: { ...w.bag, [input]: w.bag[input] - count },
+      works: { ...w.works, [id]: { output, count, end: minute(w) + stations[id].duration } },
+    };
+  }
+  function collectBatch(w, id) {
+    const job = w.works[id];
+    if (!job?.output || minute(w) < job.end) return null;
+    const total = w.bag[job.output] + job.count;
+    if (!Number.isSafeInteger(total)) return null;
+    return { ...w, bag: { ...w.bag, [job.output]: total }, works: { ...w.works, [id]: {} } };
+  }
+  function ship(w, cart) {
+    if (!cart.size) return null;
+    const bag = { ...w.bag };
+    let coins = w.coins;
+    for (const [id, n] of cart) {
+      if (!Object.hasOwn(goods, id) || !Number.isSafeInteger(n) || n <= 0 || !(bag[id] >= n)) return null;
+      coins += goods[id].sell * n;
+      if (!Number.isSafeInteger(coins)) return null;
+      bag[id] -= n;
+    }
+    return { ...w, bag, coins };
   }
   const stores = {
     seedshop: {
@@ -381,6 +484,42 @@ const PeachMarket = (() => {
       '<path fill="#e6bf7b" d="M4 2H28V30H4Z"/><path fill="#fff0c3" d="M5 7H27V26H5Z"/><path fill="#699253" d="M4 2H28V6H4Z"/><g transform="translate(6 6) scale(.64)">' +
       drawings[goods[id].crop] +
       '</g>';
+  for (const id of ['iron', 'tin']) {
+    const c = metals[id].colors.map((v) => '#' + v.toString(16).padStart(6, '0'));
+    drawings[id] =
+      '<path fill="' +
+      c[1] +
+      '" d="M2 22L6 11L14 3L25 7L30 19L22 28L10 29Z"/><path fill="' +
+      c[2] +
+      '" d="M6 11L14 3L25 7L18 14Z"/><path fill="' +
+      c[3] +
+      '" d="M18 14L30 19L22 28L10 29Z"/><path stroke="white" d="M10 12L13 7L17 6"/>';
+  }
+  for (const [key, { station, tint, input }] of Object.entries(recipes)) {
+    const food = drawings[goods[input].base ?? input];
+    drawings[key] =
+      station === 'cellar'
+        ? '<path fill="' +
+          tint +
+          '" d="M12 3H20V10Q25 13 25 17V28Q16 31 7 28V17Q7 13 12 10Z"/><path fill="#c18b41" d="M11 2H21V6H11Z"/><path fill="#fff1cb" d="M7 16H25V25H7Z"/><g transform="translate(11 16) scale(.3)">' +
+          food +
+          '</g>'
+        : station === 'press'
+          ? '<rect x="4" y="6" width="24" height="23" rx="5" fill="' +
+            tint +
+            '"/><rect x="4" y="3" width="24" height="6" rx="2" fill="#e8b467"/><circle cx="16" cy="18" r="8" fill="#ffefcb"/><g transform="translate(10 12) scale(.38)">' +
+            food +
+            '</g>'
+          : '<path d="M2 15Q4 30 16 29Q28 30 30 15Z" fill="#91c4bb"/><ellipse cx="16" cy="15" rx="14" ry="6" fill="' +
+            tint +
+            '"/><path d="M9 8Q12 6 9 3M18 7Q15 4 19 1M12 15L16 13M19 16L22 15" fill="none" stroke-width="2"/>';
+  }
+  drawings.cellar =
+    '<path fill="#bd7542" d="M6 5Q16 1 26 5Q31 16 26 28Q16 31 6 28Q1 16 6 5Z"/><path fill="#634535" d="M5 8H27V11H5ZM5 21H27V24H5Z"/><circle cx="16" cy="17" r="4" fill="#ffda79"/>';
+  drawings.press =
+    '<path fill="#509487" d="M4 3H28V9H10V25H28V29H4Z"/><path fill="#f1c46d" d="M18 9H22V14H18ZM13 14H27V17H13Z"/><path fill="#da703c" d="M14 18H26V25H14Z"/>';
+  drawings.stove =
+    '<path fill="#c46e4a" d="M4 13H28V29H4Z"/><path fill="#473438" d="M9 28V22Q16 14 23 22V28Z"/><path fill="#ffb032" d="M12 28L16 20L20 28Z"/><path fill="#639296" d="M6 6H26L23 13H9Z"/><path fill="#f0b750" d="M4 6Q16 -1 28 6Z"/>';
   const icon = (id) =>
     '<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" stroke="#6a3921" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.25">' +
     drawings[goods[id]?.base ?? id] +
@@ -404,6 +543,7 @@ const PeachMarket = (() => {
     area,
     feedPond,
     occupied,
+    getPlots,
   }) {
     const $ = (id) => document.getElementById(id),
       dialog = $('market'),
@@ -412,6 +552,331 @@ const PeachMarket = (() => {
       trade = $('trade');
     const tabs = [...dialog.querySelectorAll('button[data-page]')];
     let person, store, mode, chosen, quantity;
+    let stationId,
+      device = 'can',
+      screen = 0;
+    const cart = new Map();
+    function node(tag, cls, html = '') {
+      const e = document.createElement(tag);
+      e.className = cls;
+      e.innerHTML = html;
+      return e;
+    }
+    function actionBtn(title, fn, disabled = false, cls = 'perform') {
+      const b = node('button', cls, title);
+      b.disabled = disabled;
+      b.onclick = () => {
+        if (!b.disabled && dialog.open && b.isConnected !== false) fn();
+      };
+      return b;
+    }
+    function chooseTab(labels, index, set) {
+      const menu = node('div', 'plotsMenu');
+      labels.forEach((name, i) => {
+        const btn = actionBtn(
+          name,
+          () => {
+            set(i);
+            draw();
+            stock.scrollTop = 0;
+          },
+          false,
+          '',
+        );
+        btn.setAttribute('aria-pressed', String(i === index));
+        btn.dataset.panel = i;
+        menu.append(btn);
+      });
+      stock.append(menu);
+    }
+    function submit(next, text) {
+      if (!next) return;
+      if (!commit(next)) {
+        receipt.textContent = '未能存档，已取消';
+        return;
+      }
+      draw();
+      receipt.textContent = text;
+    }
+    function showDispatch() {
+      const w = wallet();
+      const items = ids.filter((id) => w.bag[id]);
+      if (!items.length) {
+        stock.textContent = '背包空空';
+        return;
+      }
+      const pay = $('dispatch');
+      pay.hidden = false;
+      function refresh() {
+        let total = 0,
+          n = 0;
+        for (const [id, qty] of cart) {
+          total += goods[id].sell * qty;
+          n += qty;
+        }
+        pay.disabled = !n;
+        pay.textContent = n ? '出货 ' + n + ' 份　＋' + total + ' G' : '出货';
+        pay.onclick = () => {
+          if (mode !== 'dispatch' || !dialog.open || !n) return;
+          const next = ship(wallet(), cart);
+          if (!next || !commit(next)) {
+            receipt.textContent = '出货失败，物品已保留';
+            return;
+          }
+          cart.clear();
+          draw();
+          receipt.textContent = '已售 ' + n + ' 份　＋' + total + ' G';
+        };
+      }
+      for (const id of items) {
+        const row = node('div', 'cargo');
+        row.dataset.item = id;
+        const label = goods[id].name;
+        let n = cart.get(id) || 0;
+        const set = (qty) => {
+          n = Math.max(0, Math.min(w.bag[id], qty));
+          if (n) cart.set(id, n);
+          else cart.delete(id);
+          amount.textContent = n;
+          less.disabled = !n;
+          more.disabled = n === w.bag[id];
+          all.setAttribute('aria-pressed', String(n === w.bag[id]));
+          row.dataset.selected = n ? 'yes' : 'no';
+          refresh();
+        };
+        const all = actionBtn(
+          icon(id) + '<span>' + label + '<small>' + goods[id].sell + ' G　× ' + w.bag[id] + '</small></span>',
+          () => set(n === w.bag[id] ? 0 : w.bag[id]),
+          false,
+          'loadAll',
+        );
+        const less = actionBtn('−', () => set(n - 1), false, 'unit'),
+          more = actionBtn('＋', () => set(n + 1), false, 'unit'),
+          amount = node('b', 'qty');
+        all.setAttribute('aria-label', label + ' 全部');
+        less.setAttribute('aria-label', '减少' + label);
+        more.setAttribute('aria-label', '增加' + label);
+        row.append(all, less, amount, more);
+        stock.append(row);
+        set(n);
+      }
+    }
+    const screenTime = (w) =>
+      stamp(w.day) +
+      '　' +
+      String(Math.floor(w.minutes / 60)).padStart(2, '0') +
+      ':' +
+      String(Math.floor(w.minutes % 60)).padStart(2, '0');
+    function showComputer() {
+      const w = wallet();
+      const products = ['egg', 'milk', 'truffle'];
+      chooseTab(['耕地', '畜棚', '鱼塘'], screen, (i) => (screen = i));
+      const summary = node('div', 'readings');
+      $('clerk').textContent = screenTime(w);
+      const cells = (pairs) => {
+        for (const [name, v] of pairs)
+          summary.append(node('div', '', '<b>' + v + '</b><small>' + name + '</small>'));
+        stock.append(summary);
+      };
+      const line = (id, title, info, value) =>
+        stock.append(
+          node(
+            'div',
+            'telemetry',
+            icon(id) + '<span>' + title + '<small>' + info + '</small></span><b>' + value + '</b>',
+          ),
+        );
+      if (screen === 0) {
+        const field = getPlots().filter((q) => q.open);
+        const states = [0, 0, 0, 0],
+          groups = new Map();
+        for (const q of field) {
+          states[q.state]++;
+          if (!q.crop) continue;
+          if (!groups.has(q.crop)) groups.set(q.crop, [0, 0, 0, 0]);
+          groups.get(q.crop)[q.state]++;
+        }
+        cells(['空地', '待浇', '已浇', '成熟'].map((name, i) => [name, states[i]]));
+        for (const [id, a] of groups)
+          line(id, crops[id].name, '待浇 ' + a[1] + '　已浇 ' + a[2], '成熟 ' + a[3]);
+        if (!groups.size) stock.append(node('div', 'muted', '已开垦 ' + field.length + ' 格'));
+      } else if (screen === 1) {
+        let total = 0,
+          hungry = 0,
+          ready = 0;
+        const rows = PeachEstate.kinds.map((kind, k) => {
+          const pen = w.estate.pens[k];
+          let unfed = 0,
+            produce = 0;
+          for (const i of kind.slots.slice(0, pen.size)) {
+            const a = k ? w.yard.herd[i] : w.flock.birds[i];
+            if ((k ? a.last : a.lastCare) !== w.day) unfed++;
+            produce += k ? Number(!!a.ready) : a.eggs;
+          }
+          total += pen.size;
+          hungry += unfed;
+          ready += produce;
+          return [
+            products[k],
+            kind.name,
+            pen.level
+              ? pen.size + '/' + 2 * pen.level + ' 栏　待喂 ' + unfed + (pen.due ? '　孕育中' : '')
+              : '未建',
+            pen.level ? '待收 ' + produce : '—',
+          ];
+        });
+        cells([
+          ['动物', total],
+          ['待喂', hungry],
+          ['待收', ready],
+        ]);
+        rows.forEach((r) => line(...r));
+      } else {
+        const school = w.yard.school;
+        const hungry = (f) => f.fed !== w.day && f.age < 2,
+          ready = (f) => f.age === 2;
+        cells([
+          ['在塘', school.length],
+          ['待喂', school.filter(hungry).length],
+          ['可收', school.filter(ready).length],
+        ]);
+        for (const id of PeachFishing.ids) {
+          const fish = school.filter((f) => f.id === id);
+          line(
+            id,
+            goods[id].name,
+            fish.length + ' 尾　待喂 ' + fish.filter(hungry).length,
+            '可收 ' + fish.filter(ready).length,
+          );
+        }
+      }
+    }
+    const requirements = (s, w) =>
+      Object.entries(s.need)
+        .map(
+          ([metal, n]) =>
+            '<span class="' +
+            (w.bag[metal] < n ? 'short' : '') +
+            '">' +
+            icon(metal) +
+            goods[metal].name +
+            ' ' +
+            w.bag[metal] +
+            '/' +
+            n +
+            '</span>',
+        )
+        .join('');
+    function showForge() {
+      const w = wallet();
+      const keys = ['can', ...Object.keys(stations)];
+      chooseTab(['水壶', '酒桶', '罐头机', '炉灶'], keys.indexOf(device), (i) => (device = keys[i]));
+      if (device === 'can') return showTool(true);
+      const id = device,
+        s = stations[id],
+        owned = !!w.works[id];
+      stock.append(node('div', 'schematic', icon(id) + '<b>' + s.name + '</b>'));
+      if (owned) {
+        stock.append(node('div', 'muted', '已安装'));
+        return;
+      }
+      stock.append(node('div', 'metals', requirements(s, w)));
+      const make = actionBtn(
+        '打造　' + s.fee + ' G',
+        () => submit(craft(wallet(), id), s.name + '已安装'),
+        !craft(w, id),
+      );
+      make.dataset.craft = id;
+      stock.append(make);
+    }
+    function showStation() {
+      const id = stationId,
+        w = wallet(),
+        s = stations[id],
+        job = w.works[id];
+      if (!job) {
+        stock.append(
+          node('div', 'schematic', icon(id) + '<b>未安装</b>'),
+          node('div', 'metals', requirements(s, w)),
+        );
+        receipt.textContent = '溪桥公所 · 阿砚　' + s.fee + ' G';
+        return;
+      }
+      if (job.output) {
+        const remaining = job.end - minute(w);
+        stock.append(
+          node(
+            'div',
+            'schematic',
+            icon(job.output) + '<b>' + goods[job.output].name + ' × ' + job.count + '</b>',
+          ),
+        );
+        if (remaining > 0) {
+          stock.append(
+            node('div', 'meter', '<i style="width:' + 100 * (1 - remaining / s.duration) + '%"></i>'),
+          );
+          receipt.textContent = '剩余 ' + remaining + ' 分钟';
+        } else {
+          const btn = actionBtn('收取', () =>
+            submit(collectBatch(wallet(), id), goods[job.output].name + ' ＋' + job.count),
+          );
+          btn.dataset.collect = id;
+          stock.append(btn);
+        }
+        return;
+      }
+      const available = Object.keys(recipes).filter(
+        (k) => recipes[k].station === id && w.bag[recipes[k].input] > 0,
+      );
+      if (!available.length) {
+        const outputs = Object.keys(recipes).filter((k) => recipes[k].station === id && !goods[k].rank);
+        for (const key of outputs)
+          stock.append(
+            node(
+              'div',
+              'telemetry',
+              icon(recipes[key].input) +
+                '<span>' +
+                goods[recipes[key].input].name +
+                '</span><b>' +
+                goods[key].name +
+                '</b>',
+            ),
+          );
+        receipt.textContent = '暂无原料';
+        return;
+      }
+      for (const key of available) {
+        const input = recipes[key].input;
+        const row = actionBtn(
+          icon(input) +
+            '<span>' +
+            goods[input].name +
+            ' × ' +
+            w.bag[input] +
+            '<small>' +
+            goods[key].name +
+            ' · ' +
+            goods[key].sell +
+            ' G</small></span>' +
+            icon(key),
+          () => selectBatch(key),
+          false,
+          'goods',
+        );
+        row.dataset.recipe = key;
+        stock.append(row);
+      }
+      selectBatch(available[0]);
+    }
+    function selectBatch(key) {
+      const s = stations[stationId];
+      chosen = key;
+      for (const row of stock.children) row.setAttribute('aria-pressed', String(row.dataset.recipe === key));
+      $('basket').hidden = false;
+      receipt.textContent = s.duration + ' 分钟 / 批';
+      amount(1);
+    }
     function close() {
       if (!dialog.open) return;
       dialog.close();
@@ -430,6 +895,16 @@ const PeachMarket = (() => {
       speak(person, store.keeper, greeting ? hello : store.lines[person.line++ % store.lines.length]);
     }
     function amount(n) {
+      if (mode === 'station') {
+        const max = Math.min(9, wallet().bag[recipes[chosen].input]);
+        quantity = Math.max(1, Math.min(n, max));
+        $('quantity').textContent = quantity;
+        $('less').disabled = quantity <= 1;
+        $('more').disabled = $('all').disabled = quantity >= max;
+        trade.disabled = !max;
+        trade.textContent = stations[stationId].verb + ' × ' + quantity;
+        return;
+      }
       const q = quote(wallet(), person.merchant, mode, chosen);
       quantity = Math.max(1, Math.min(q.limit, n));
       $('quantity').textContent = quantity;
@@ -533,6 +1008,7 @@ const PeachMarket = (() => {
       menu.className = 'plotsMenu';
       ['耕地', ...PeachEstate.kinds.map((v) => v.name), '农舍'].forEach((name, index) => {
         if (
+          !service ||
           service === 'land' ||
           (service && index === 0) ||
           (service === 'livestock' && index > PeachEstate.kinds.length)
@@ -555,7 +1031,7 @@ const PeachMarket = (() => {
       overview.className = 'overview';
       actions.className = 'plans';
       panel.append(overview, actions);
-      if (service !== 'land') stock.append(menu);
+      if (service && service !== 'land') stock.append(menu);
       stock.append(panel);
       const line = (content, css = 'ledgerLine') => {
         const div = document.createElement('div');
@@ -568,7 +1044,7 @@ const PeachMarket = (() => {
         const q = PeachEstate.offer(w, action, k, selectedLot);
         if (!q) return;
         if (!canArrange(action, k)) {
-          if (!who) {
+          if (!who && k === PeachEstate.kinds.length) {
             const row = document.createElement('div');
             row.className = 'installed';
             row.innerHTML = '<span>' + q.title + '</span><b>' + q.cost + ' G</b>';
@@ -869,25 +1345,20 @@ const PeachMarket = (() => {
     }
     function showMine() {
       const { ore, bag } = wallet();
-      const found = [1, 2, 4, 8].filter((bit) => ore.mask & bit).length;
-      const title = document.createElement('div');
-      title.className = 'noteHeading';
-      title.innerHTML = icon('copper') + '<b>青灯矿洞</b><span>今日已采 ' + found + ' / 4</span>';
-      const row = document.createElement('div');
-      row.className = 'goods';
-      row.innerHTML =
-        icon('copper') +
-        '<span>铜矿<small>背包 ' +
-        bag.copper +
-        ' 块 · 每块 5 G</small></span><strong>累计 ' +
-        ore.total +
-        '</strong>';
-      const log = document.createElement('div');
-      log.className = 'milestones';
-      log.textContent = ore.first ? stamp(ore.first) + ' · 挖到第一块铜矿' : '暂无记录';
-      stock.append(title, row, log);
+      const found = veins.filter((_, i) => ore.mask & (1 << i)).length;
+      stock.append(
+        node(
+          'div',
+          'noteHeading',
+          '<b>青灯山</b><span>今日 ' + found + '/' + veins.length + '　累计 ' + ore.total + '</span>',
+        ),
+      );
+      for (const [id, m] of Object.entries(metals))
+        stock.append(
+          node('div', 'telemetry', icon(id) + '<span>' + m.name + '</span><b>× ' + bag[id] + '</b>'),
+        );
       showTool(false);
-      receipt.textContent = '铜色矿脉 · 午夜更新';
+      receipt.textContent = '午夜更新';
     }
     function showTool(atHall) {
       const current = wallet(),
@@ -1063,7 +1534,8 @@ const PeachMarket = (() => {
       const places = {
         ranch: [130, 40, '花铃牧场'],
         farm: [130, 130, '自家农场'],
-        mine: [42, 64, '青灯矿洞'],
+        mine: [46, 24, '青灯矿洞'],
+        quarry: [46, 64, '青灯山'],
         cottage: [79, 98, '农舍'],
         pond: [130, 218, '荷风鱼塘'],
         town: [249, 130, '溪桥镇'],
@@ -1077,7 +1549,7 @@ const PeachMarket = (() => {
       const panel = document.createElement('div');
       panel.className = 'atlas';
       panel.innerHTML =
-        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M42 64L42 130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L209 25H294" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
+        '<svg viewBox="0 0 336 255" role="img" aria-label="桃溪周边地图"><rect width="336" height="255" rx="10" fill="#e5dfa4"/><path d="M9 43L40 5L69 43M14 59L66 13L85 55" fill="#9fb17b"/><path d="M173 -8Q204 64 181 108T200 186T171 271" fill="none" stroke="#71b9ba" stroke-width="18"/><ellipse cx="127" cy="218" rx="54" ry="27" fill="#78bfc2"/><path d="M130 46V218M46 24V130H130L79 98M130 130H249L266 166L290 203M249 130V91L228 58L209 25H294" stroke="#b78952" stroke-width="4" stroke-dasharray="7 3" fill="none"/><path d="M165 126H195M165 134H195" stroke-width="3" stroke="#7e4f31"/>' +
         Object.entries(places)
           .map(
             ([id, [x, y, label]]) =>
@@ -1162,6 +1634,10 @@ const PeachMarket = (() => {
       chosen = null;
       $('basket').hidden = true;
       receipt.textContent = '';
+      $('dispatch').hidden = true;
+      if (mode === 'dispatch') return showDispatch();
+      if (mode === 'station') return showStation();
+      if (mode === 'computer') return showComputer();
       if (mode === 'calendar') return showCalendar();
       if (mode === 'chat') return;
       if (mode === 'order') return showOrder(person.merchant);
@@ -1171,7 +1647,7 @@ const PeachMarket = (() => {
       if (mode === 'map') return showMap();
       if (mode === 'estate') return showEstate();
       if (mode === 'pond') return showPond();
-      if (mode === 'workshop') return showTool(true);
+      if (mode === 'workshop') return showForge();
       if (mode === 'bait') return showBait();
       if (mode === 'journal') {
         for (const shop of Object.keys(stores)) showOrder(shop);
@@ -1254,9 +1730,21 @@ const PeachMarket = (() => {
       $('build').hidden = person?.merchant !== 'woodshop';
       const notes = ['notes', 'birds', 'fishbook', 'minebook'].includes(mode);
       $('bagTabs').hidden =
-        !!store || ['map', 'pond', 'bait', 'workshop', 'estate', 'seeds', 'calendar'].includes(mode);
+        !!store ||
+        [
+          'dispatch',
+          'station',
+          'computer',
+          'map',
+          'pond',
+          'bait',
+          'workshop',
+          'estate',
+          'seeds',
+          'calendar',
+        ].includes(mode);
       $('noteTabs').hidden = !notes;
-      $('backBag').hidden = mode !== 'estate';
+      $('backBag').hidden = mode !== 'estate' || !person;
       const back = $('backBag');
       back.textContent = person?.service ? '交谈' : store ? '‹ 店铺' : '‹ 背包';
       back.setAttribute('aria-label', person?.service ? '交谈' : store ? '返回店铺' : '返回背包');
@@ -1273,7 +1761,9 @@ const PeachMarket = (() => {
           ? person.name + (person.service === 'land' ? ' · 开垦' : ' · 动物')
           : store
             ? store.keeper + ' · 建造'
-            : '农场总览';
+            : estateTab === PeachEstate.kinds.length
+              ? '农舍'
+              : PeachEstate.kinds[estateTab].name + '账本';
       else if (store) $('storeName').textContent = store.name;
       else if (!$('bagTabs').hidden) $('storeName').textContent = '背包';
       if (!store) $('changeLook').textContent = wallet().look === 'silver' ? '换草帽' : '换银发';
@@ -1324,10 +1814,20 @@ const PeachMarket = (() => {
       if (initialPage === 'seeds') {
         $('storeName').textContent = '种子袋';
       }
+      if (initialPage === 'dispatch') {
+        cart.clear();
+        $('storeName').textContent = '出货箱';
+      }
+      if (initialPage === 'computer') {
+        screen = 0;
+        $('storeName').textContent = '农舍电脑';
+      }
+      if (initialPage === 'station') $('storeName').textContent = stations[stationId].name;
       if (initialPage === 'workshop') {
+        device = 'can';
         dialog.dataset.kind = 'hall';
         $('clerk').textContent = '溪桥公所';
-        $('storeName').textContent = '农具工坊';
+        $('storeName').textContent = '锻匠 · 阿砚';
       }
       if (initialPage === 'bait') {
         dialog.dataset.kind = 'stream';
@@ -1369,17 +1869,21 @@ const PeachMarket = (() => {
     };
     for (const tab of tabs)
       tab.onclick = () => {
-        if (tab.dataset.page === 'estate') {
-          if (person) return;
-          estateTab = -1;
-        }
         page(tab.dataset.page);
       };
     $('more').onclick = () => amount(quantity + 1);
     $('less').onclick = () => amount(quantity - 1);
     $('all').onclick = () => amount(99);
     trade.onclick = () => {
-      if (!chosen || !person || !dialog.open) return;
+      if (!chosen || !dialog.open) return;
+      if (mode === 'station') {
+        submit(
+          processBatch(wallet(), stationId, chosen, quantity),
+          '加工中 · ' + stations[stationId].duration + ' 分钟',
+        );
+        return;
+      }
+      if (!person) return;
       const current = wallet(),
         next = exchange(current, person.merchant, mode, chosen, quantity);
       if (!next) {
@@ -1408,8 +1912,35 @@ const PeachMarket = (() => {
       toggleBag,
       calendar: () => (dialog.open && mode === 'calendar' ? close() : open(null, 'calendar')),
       seeds: () => open(null, 'seeds'),
-      estate: (k = -1, lot) => {
-        selectedLot = lot;
+      dispatch: () => open(null, 'dispatch'),
+      computer: () => open(null, 'computer'),
+      station: (id) => {
+        if (!dialog.open) {
+          stationId = id;
+          open(null, 'station');
+        }
+      },
+      live: () => {
+        if (!dialog.open) return false;
+        if (mode === 'computer') return true;
+        if (mode !== 'station') return false;
+        const w = wallet();
+        return w.works[stationId]?.end > minute(w);
+      },
+      refresh: (newDay) => {
+        if (dialog.open && mode === 'computer' && !newDay) {
+          const w = wallet();
+          $('clerk').textContent = screenTime(w);
+        }
+        if (dialog.open && ((mode === 'computer' && newDay) || mode === 'station')) {
+          const top = stock.scrollTop;
+          draw();
+          stock.scrollTop = top;
+        }
+      },
+      estate: (k) => {
+        if (!Number.isInteger(k) || k < 0 || k > PeachEstate.kinds.length) return;
+        selectedLot = undefined;
         estateTab = k;
         if (k === PeachEstate.kinds.length) selectedRoom = wallet().estate.house.level;
         open(null, 'estate');
@@ -1424,6 +1955,15 @@ const PeachMarket = (() => {
     create,
     crops,
     shopIds: Object.keys(stores),
+    metals,
+    veins,
+    stations,
+    recipes,
+    craft,
+    restoreWorks,
+    collectBatch,
+    processBatch,
+    ship,
     inventory,
     quote,
     exchange,

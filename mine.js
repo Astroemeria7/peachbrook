@@ -307,7 +307,7 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
         radius = Math.sqrt(j) * 0.116;
       add(
         rock,
-        pick([0xffa15b, 0xf58442, 0xffcc85, 0xcf5525]),
+        pick(mining.metal(i).colors),
         x + cos(angle) * radius,
         0.73 - j * 0.024,
         z + sin(angle) * radius,
@@ -320,14 +320,14 @@ export async function createInterior({ T, pause, entrance, camera, tex, paint, a
       );
     }
     const [vein] = flush();
-    const gleam = halo(x, 0.79, z + 0.15, 0xff8737, 1.22, 0.48);
+    const gleam = halo(x, 0.79, z + 0.15, mining.metal(i).colors[0], 1.22, 0.48);
     const target = new T.Vector3(x, 0.56, z);
     return {
       vein,
       gleam,
       box: [x, z, 1.33, 1.12, 1.04],
       get label() {
-        return mining.available(i) ? '采铜' : '已开采';
+        return mining.available(i) ? '采' + mining.metal(i).name[0] : '已开采';
       },
       use() {
         mining.strike(i, target);

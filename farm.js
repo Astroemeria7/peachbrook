@@ -297,12 +297,13 @@ async function begin() {
   // A low hedgerow leaves the view into the northern paddocks open.
   for (const x of [-12, -9, -6.9, 9.5, 12.6]) grove(x, -8, 4, x < 0);
   for (let i = 0; i < 15; i++) {
-    grove(r(-17.5, -16.5), r(-9, 13), r(4.5, 6));
+    const westZ = r(-9, 13);
+    grove(r(-17.5, -16.5), westZ > -1 && westZ < 5 ? westZ - 6.3 : westZ, r(4.5, 6));
     grove(r(13, 14.5), r(-8, 10), r(4.5, 6));
   }
   for (const row of [
     [-9.85, -4.36, 5.45, true],
-    [-14.72, 3.3, 4.44],
+    [-15.67, 5.2, 4.44],
     [3.48, -4.0, 4.47, true],
     [8.9, -5, 6],
     [11.8, 4.4, 4.4, true],
@@ -350,26 +351,172 @@ async function begin() {
       rand(),
     );
   }
-  // West of the cottage: a recessed adit, braces and a short run of cart track.
-  const mineX = -7.87;
-  box(0x211d2b, mineX, 1.04, -2.39, 1.81, 2.21, 0.31);
-  for (let i = 0; i < 14; i++) {
-    const a = (i * Math.PI) / 13;
-    const x = mineX + 1.37 * Math.cos(a),
-      y = 0.19 + 2.02 * Math.sin(a);
-    place(rock, [0x736751, 0x86775b, 0x5c6141][i % 3], x, y, -2.89, 0.78, 0.71, 0.88, 0.05 * i, 0.81 * i);
-    if (i > 2 && i < 12) card(moss, x, -2.57, 0.79, 0.44, y + 0.43);
+  // Batch the painted trim by geometry, not paint colour.
+  const yardPaint = new T.MeshLambertMaterial(),
+    drum = new T.CylinderGeometry(0.5, 0.5, 1, 14);
+  function workshopModel(build) {
+    const parts = new Map(),
+      group = new T.Group();
+    function put(g, tint, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
+      pivot.position.set(x, y, z);
+      pivot.scale.set(w, h, d);
+      pivot.rotation.set(rx, ry, rz);
+      pivot.updateMatrix();
+      if (!parts.has(g)) parts.set(g, []);
+      parts.get(g).push([pivot.matrix.clone(), new T.Color(tint)]);
+    }
+    build(
+      (...a) => put(cube, ...a),
+      (color, x, y, z, d, h, angle = 0) => put(drum, color, x, y, z, d, h, d, angle),
+    );
+    for (const [g, items] of parts) {
+      const mesh = new T.InstancedMesh(g, yardPaint, items.length);
+      items.forEach(([m, c], i) => {
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, c);
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    scene.add(group);
+    return group;
   }
-  for (const side of [-1, 1]) {
-    box(boards, mineX + 0.83 * side, 0.96, -2.08, 0.22, 1.98, 0.255);
-    box(dark, mineX + 0.83 * side, 0.17, -2.056, 0.29, 0.34, 0.31);
-    box(oak, mineX + 0.61 * side, 1.58, -2.03, 0.155, 0.79, 0.19, 0, 0, -side * 0.76);
-    box(dark, mineX + side * 0.374, 0.07, -1.52, 0.066, 0.068, 1.39);
-    solids.push([mineX + 0.89 * side, -2.14, 0.111, 0.15]);
+  const yardObjects = [],
+    equipment = [];
+  const stations = [
+    ['cellar', -12.21],
+    ['press', -10.14],
+    ['stove', -8.07],
+  ];
+  const steel = 0x37404a,
+    brass = 0xe8ac47,
+    jade = 0x39857a,
+    linen = 0xffdfa6;
+  // Open front work bay. Empty benches hold parcels until the smith delivers.
+  workshopModel((b, c) => {
+    for (let i = 0; i < 26; i++)
+      b(i % 3 ? 0xb37b50 : 0x986345, -13.27 + i * 0.25, 0.066, -2.56, 0.241, 0.132, 2.2);
+    for (const x of [-13.29, -11.18, -9.1, -7.03]) {
+      b(oak, x, 1.15, -3.35, 0.14, 2.3, 0.16);
+      b(dark, x, 2.215, -2.96, 0.13, 0.12, 1.5, 0.25);
+      b(oak, x, 1.82, -3, 0.1, 0.86, 0.1, 0.7);
+    }
+    b(dark, -10.16, 1.98, -3.35, 6.41, 0.16, 0.14);
+    for (let i = 0; i < 21; i++) {
+      const x = -13.26 + i * 0.31,
+        k = i % 2 ? 0x5da99a : linen;
+      b(k, x, 2.365, -2.96, 0.309, 0.066, 1.6, 0.25);
+      b(k, x, 2.1, -2.19, 0.309, 0.19, 0.065);
+      b(k, x, 1.983, -2.19, 0.215, 0.05, 0.065);
+    }
+    for (const [id, x] of stations) {
+      for (const s of [-1, 1]) b(oak, x + s * 0.61, 0.29, -2.27, 0.13, 0.53, 0.87);
+      b(0x83402a, x, 0.5, -2.29, 1.57, 0.15, 1.07);
+      b(0xe9a764, x, 0.59, -2.29, 1.65, 0.05, 1.1);
+      for (const s of [-1, 1]) c(brass, x + s * 0.61, 0.49, -1.739, 0.06, 0.034, Math.PI / 2);
+    }
+  });
+  lantern(-13.31, -1.14, 1.16);
+  lantern(-12.89, 1.28, 1.02);
+  ambient(-10.18, -2.35, 9.1, 3.44);
+  for (const [id, x] of stations) {
+    const parcel = workshopModel((b, c) => {
+      b(0xc79357, x, 0.889, -2.29, 0.88, 0.54, 0.69);
+      for (const dx of [-0.36, 0.36]) b(0x925738, x + dx, 0.89, -2.29, 0.087, 0.56, 0.728);
+      for (const y of [0.69, 1.1]) b(oak, x, y, -1.914, 0.9, 0.07, 0.058);
+      b(0xa05939, x, 0.898, -1.896, 0.71, 0.064, 0.037, 0, 0, 0.46);
+      c(steel, x + 0.44, 0.71, -2.06, 0.154, 0.19);
+      b(0xd5402e, x + 0.46, 0.86, -2.06, 0.04, 0.25, 0.06, 0, 0, -0.32);
+    });
+    const machine = workshopModel((b, c) => {
+      if (id === 'cellar') {
+        c(0xa35a34, x, 1.09, -2.26, 0.89, 0.92);
+        for (const y of [0.7, 0.89, 1.33, 1.5]) c(steel, x, y, -2.26, 0.937, 0.065);
+        c(0xd99454, x, 1.565, -2.26, 0.82, 0.04);
+        c(0x733137, x, 1.643, -2.26, 0.178, 0.135);
+        c(brass, x, 1, -1.776, 0.15, 0.211, Math.PI / 2);
+        c(brass, x, 0.93, -1.7, 0.077, 0.17);
+        b(0xb42e26, x, 1.126, -1.707, 0.23, 0.058, 0.055);
+        for (const s of [-0.62, 0.62]) {
+          c(0x416459, x + s, 0.846, -2.2, 0.18, 0.43);
+          c(0x784034, x + s, 1.109, -2.2, 0.096, 0.146);
+        }
+      } else if (id === 'press') {
+        b(jade, x, 0.743, -2.27, 1.19, 0.23, 0.8);
+        for (const side of [-1, 1]) {
+          b(steel, x + side * 0.47, 1.18, -2.39, 0.115, 0.85, 0.12);
+          b(brass, x + side * 0.47, 1.48, -2.39, 0.14, 0.12, 0.14);
+        }
+        b(jade, x, 1.59, -2.39, 1.33, 0.16, 0.34);
+        c(steel, x, 1.48, -2.36, 0.097, 0.69);
+        c(brass, x, 1.299, -2.36, 0.53, 0.121);
+        b(0x9f4b29, x, 1.83, -2.36, 0.76, 0.077, 0.1);
+        c(0xe46534, x, 1.051, -2.26, 0.395, 0.38);
+        c(linen, x, 1.057, -2.26, 0.398, 0.162);
+        c(brass, x, 1.25, -2.26, 0.43, 0.05);
+      } else {
+        b(0xad5335, x, 0.874, -2.27, 1.02, 0.51, 0.78);
+        b(steel, x, 1.133, -2.27, 1.15, 0.12, 0.85);
+        b(dark, x, 0.854, -1.87, 0.56, 0.33, 0.047);
+        for (const dx of [-0.21, 0, 0.21]) b(0x9d754c, x + dx, 0.858, -1.842, 0.039, 0.35, 0.03);
+        c(steel, x + 0.41, 1.56, -2.58, 0.168, 0.92);
+        c(brass, x + 0.41, 1.97, -2.58, 0.215, 0.075);
+        c(0x4d9290, x - 0.08, 1.4, -2.18, 0.635, 0.42);
+        c(0xe37836, x - 0.08, 1.607, -2.18, 0.67, 0.065);
+        c(brass, x - 0.08, 1.682, -2.18, 0.142, 0.113);
+        b(steel, x - 0.08, 1.48, -2.18, 1.02, 0.06, 0.09);
+      }
+    });
+    const indicator = new T.Mesh(cube, new T.MeshBasicMaterial());
+    indicator.scale.set(0.3, 0.079, 0.05);
+    indicator.position.set(x, 0.5, -1.74);
+    scene.add(indicator);
+    equipment.push({ id, machine, parcel, indicator });
+    solids.push([x, -2.34, 0.865, 0.56]);
+    yardObjects.push({
+      box: [x, -2.29, 1.67, 1.12, 1.9],
+      get label() {
+        const job = works[id];
+        return job?.output ? (job.end <= nowMinute() ? '收取' : '加工中') : PeachMarket.stations[id].name;
+      },
+      use: () => market.station(id),
+    });
   }
-  box(boards, mineX, 1.98, -2.056, 2.165, 0.26, 0.33);
-  for (let i = 0; i < 5; i++) box(i % 2 ? oak : dark, mineX, 0.029, -2.05 + i * 0.28, 1.03, 0.049, 0.12);
-  lantern(mineX - 0.99, -1.58, 0.83);
+  function syncEquipment() {
+    for (const { id, machine, parcel, indicator } of equipment) {
+      const job = works[id];
+      machine.visible = !!job;
+      parcel.visible = !job;
+      indicator.visible = !!job?.output;
+      if (indicator.visible) indicator.material.color.setHex(job.end <= nowMinute() ? 0x81ffbb : 0xffa535);
+    }
+  }
+  const boxes = [
+    [-1.14, 1.25],
+    [-2.32, -13.49],
+  ];
+  workshopModel((b, c) => {
+    for (const [x, z] of boxes) {
+      for (const s of [-1, 1]) {
+        b(dark, x + s * 0.53, 0.17, z, 0.17, 0.31, 0.75);
+        b(oak, x + s * 0.68, 0.52, z, 0.095, 0.79, 0.88);
+        b(0xeab06a, x + s * 0.68, 0.9, z, 0.125, 0.052, 0.914);
+      }
+      for (let j = 0; j < 4; j++) b(j % 2 ? 0xc37436 : 0xd98a45, x, 0.294 + j * 0.172, z, 1.32, 0.157, 0.83);
+      b(0x573624, x, 0.93, z, 1.51, 0.11, 1.02, -0.11);
+      b(0x478579, x, 1.006, z, 1.49, 0.09, 1, -0.11);
+      b(0x2a2429, x, 1.062, z, 1.11, 0.013, 0.23, -0.11);
+      for (const s of [-1, 1]) b(steel, x + s * 0.525, 0.592, z + 0.429, 0.087, 0.78, 0.056);
+      b(linen, x, 0.58, z + 0.44, 0.57, 0.36, 0.05);
+      for (const s of [-1, 1])
+        b(0x974424, x + s * 0.131, 0.628, z + 0.479, 0.324, 0.039, 0.03, 0, 0, s * 0.57);
+    }
+  });
+  for (const [x, z] of boxes) {
+    if (z > 0) solids.push([x, z, 0.744, 0.475]);
+    yardObjects.push({ box: [x, z, 1.51, 1, 1.13], label: '出货箱', use: () => market.dispatch() });
+  }
+  ambient(-1.14, 1.25, 2.65, 1.54);
   const jettyZ = 3.55,
     jettyX = bank(jettyZ) - 2.13;
   function flowerBank(x, z, size, m) {
@@ -378,7 +525,11 @@ async function begin() {
       h = a * r(0.44, 0.62),
       angle = r(-0.26, 0.26);
     if ((z > 1 && Math.abs(x - 2.38) < 1.04) || (z < -2.9 && Math.abs(x - 1) < 1.23)) return;
-    if (Math.abs(x - mineX) < 1.05 && z < -0.27 && z > -2.65) return;
+    if (
+      (x < -6.9 && x > -14.2 && z > -3.85 && z < 1.05) ||
+      (Math.abs(x + 1.14) < 0.9 && Math.abs(z - 1.25) < 0.7)
+    )
+      return;
     if (Math.abs(z - jettyZ) < 0.98 && x > jettyX - 1.22 && x < jettyX + 1.36) return;
     card(m, x, z, w, h, -0.004, angle);
   }
@@ -544,6 +695,7 @@ async function begin() {
     yard = PeachPasture.restore(null, day),
     fish = PeachFishing.restore(null, day),
     tools = { canDay: 0, wide: false },
+    works = {},
     ore = { mask: 0, total: 0, first: 0 },
     bag = PeachMarket.inventory(),
     minutes = 480;
@@ -689,12 +841,14 @@ async function begin() {
       flock = PeachFlock.restore(s.flock, day);
       yard = PeachPasture.restore(s.yard, day);
       fish = PeachFishing.restore(s.fish, day);
-      if (Number.isInteger(s.ore?.mask) && s.ore.mask >= 0 && s.ore.mask < 16) ore.mask = s.ore.mask;
+      if (Number.isInteger(s.ore?.mask) && s.ore.mask >= 0 && s.ore.mask < 1 << PeachMarket.veins.length)
+        ore.mask = s.ore.mask;
       if (Number.isSafeInteger(s.ore?.total) && s.ore.total > 0) ore.total = s.ore.total;
       if (Number.isSafeInteger(s.ore?.first) && s.ore.first > 0 && s.ore.first <= day)
         ore.first = s.ore.first;
       if (Number.isSafeInteger(s.tools?.canDay) && s.tools.canDay > 0 && s.tools.canDay <= day)
         tools = { canDay: s.tools.canDay, wide: s.tools.wide !== false };
+      works = PeachMarket.restoreWorks(s.works, nowMinute());
       restorePlants(s);
     }
   } catch {}
@@ -717,6 +871,10 @@ async function begin() {
   function facade(level) {
     dormers.forEach((g, i) => (g.visible = i < level));
   }
+  function nowMinute() {
+    return (day - 1) * 1440 + Math.floor(minutes);
+  }
+  syncEquipment();
   facade(estate.house.level);
   function save() {
     return persist({ coins, bag, deliveries, tools });
@@ -737,7 +895,8 @@ async function begin() {
           estate: next.estate ?? estate,
           fish: next.fish ?? fish,
           yard: next.yard ?? yard,
-          ore,
+          ore: next.ore ?? ore,
+          works: next.works ?? works,
           seed: next.seed ?? seed,
           plants: plots.map((q) => (q.state ? [q.crop, q.days, q.cuts, q.missed, q.ripe] : null)),
           p: plots.slice(0, 20).map((q) => q.state),
@@ -1158,7 +1317,7 @@ void main(){
   }
   let clockStamp;
   function tickClock(ms) {
-    if (document.hidden || market.isOpen()) {
+    if (document.hidden || (market.isOpen() && !market.live())) {
       clockStamp = undefined;
       return;
     }
@@ -1189,6 +1348,8 @@ void main(){
     }
     if (prior !== Math.floor(minutes) || day !== previousDay) {
       refreshTime();
+      syncEquipment();
+      market.refresh(day !== previousDay);
       if (Math.floor(minutes) % 15 === 0) save();
     }
   }
@@ -1270,22 +1431,26 @@ void main(){
   };
   // Persist a bit per vein alongside the item count. The cavern may be disposed at any time.
   const mining = {
+    metal(i) {
+      return PeachMarket.metals[PeachMarket.veins[i]];
+    },
     available(i) {
       return (ore.mask & (1 << i)) === 0;
     },
     strike(i, position) {
-      if (active !== scenes.mine.cached || hero.userData.busy()) return;
+      if (active !== (i < 4 ? scenes.mine.cached : scenes.quarry.cached) || hero.userData.busy()) return;
       if (!mining.available(i)) return say('矿脉已空');
       hero.userData.perform('mine', position, () => {
         if (!mining.available(i)) return;
-        if (!Number.isSafeInteger(bag.copper + 1)) return say('背包已满');
-        ore.mask |= 1 << i;
-        ore.total++;
-        bag.copper++;
-        ore.first ||= day;
-        const message =
-          ore.total === 1 ? '初次开采 · 铜矿 +1' : ore.mask === 15 ? '铜矿 +1 · 今日已采完' : '铜矿 +1';
-        say(message + (save() ? '' : ' · 未存档'));
+        const key = PeachMarket.veins[i];
+        if (!Number.isSafeInteger(bag[key] + 1)) return say('背包已满');
+        const nextBag = { ...bag, [key]: bag[key] + 1 },
+          nextOre = { mask: ore.mask | (1 << i), first: ore.first || day, total: ore.total + 1 };
+        if (!persist({ coins, bag: nextBag, ore: nextOre, tools, deliveries }))
+          return say('未能存档，开采已取消');
+        bag = nextBag;
+        ore = nextOre;
+        say(PeachMarket.metals[key].name + ' +1');
         invalidateLighting();
       });
     },
@@ -1310,7 +1475,23 @@ void main(){
       seed = id;
       return true;
     },
-    wallet: () => ({ coins, bag, seed, day, deliveries, look, flock, fish, ore, tools, yard, estate }),
+    getPlots: () => plots,
+    wallet: () => ({
+      coins,
+      bag,
+      seed,
+      day,
+      minutes,
+      works,
+      deliveries,
+      look,
+      flock,
+      fish,
+      ore,
+      tools,
+      yard,
+      estate,
+    }),
     area: () =>
       active === farm ? (p.z < -10 ? 'ranch' : 'farm') : roomIds.find((id) => scenes[id].cached === active),
     feedPond() {
@@ -1334,6 +1515,11 @@ void main(){
       }
       // Persist the complete transaction before changing live inventory or HUD.
       if (!persist(next)) return false;
+      if (next.works && next.works !== works) {
+        works = next.works;
+        syncEquipment();
+        invalidateLighting();
+      }
       seed = next.seed ?? seed;
       const expanded = next.estate && estate.field !== next.estate.field;
       if (next.estate && next.estate.house !== estate.house) {
@@ -1368,7 +1554,7 @@ void main(){
   }
   function tend(q) {
     if (!q) return;
-    if (!q.open) return market.estate(-1, q.lot);
+    if (!q.open) return;
     const stage = q.state;
     if (stage === 0 && !haveSeed()) return market.seeds();
     const id = stage === 0 ? seed : q.crop;
@@ -1519,6 +1705,7 @@ void main(){
         ray.ray.at(-ray.ray.origin.y / ray.ray.direction.y, point);
         return plots.find(
           (q) =>
+            q.open &&
             Math.abs(point.x - q.m.position.x) < garden.dx / 128 &&
             Math.abs(point.z - q.m.position.z) < garden.dz / 128,
         );
@@ -1550,7 +1737,7 @@ void main(){
   }
   function titleFor(obj) {
     if (!obj.m) return obj.label ?? '抚摸';
-    if (!obj.open) return '查看田地';
+    if (!obj.open) return '未开垦';
     if (!obj.state) return haveSeed() ? '播种' : '选种';
     const c = crops[obj.crop];
     if (obj.state === 3) return '收获 · ' + PeachCrops.grades[PeachCrops.rank(obj, day)] + c.name;
@@ -1563,7 +1750,10 @@ void main(){
     if (!within(obj)) return;
     if (obj.to) return travel(obj);
     if (obj.pond) return market.pond();
-    if (obj.workshop) return market.workshop();
+    if (obj.workshop) {
+      obj.person.wave = performance.now() / 1000;
+      return market.workshop();
+    }
     if (obj.merchant || obj.person?.service) return market.visit(obj.person);
     if (obj.m) return tend(obj);
     if (obj.use) return obj.use();
@@ -1635,7 +1825,7 @@ void main(){
     }
     if (z < -2.33 && x < -0.08) return false;
     if (z > 6.18 && x > bank(z) - 1.7) return false;
-    if (x < (z < -0.9 ? -8.97 : -12.88) || x > 10.1 || z > (Math.abs(x - 2.38) < 0.78 ? 13.43 : 12.67))
+    if (x < (z < 1.09 ? -13.53 : -12.88) || x > 10.1 || z > (Math.abs(x - 2.38) < 0.78 ? 13.43 : 12.67))
       return false;
     if (x > 3.97 && x < 8.81 && Math.abs(z) < 0.68) return true;
     if (Math.abs(x - bank(z)) < 1.7 || (x > 3.97 && x < 8.81 && Math.abs(z) < 0.96)) return false;
@@ -1775,6 +1965,7 @@ void main(){
   }));
   const pasture = {
     barns,
+    shipping: [boxes[1][0] - north.x, boxes[1][1] - north.z],
     sleepBadge,
     get minutes() {
       return minutes;
@@ -1794,7 +1985,6 @@ void main(){
       say(result + (save() ? '' : ' · 未存档'));
     },
   };
-  const flowerCart = { box: [-5.95, -1.04, 1.42, 0.52, 1.25], label: '农场总览', use: () => market.estate() };
   function farmFrame(t, running) {
     near = null;
     if (paddocks) {
@@ -1826,7 +2016,15 @@ void main(){
         best = score;
       }
     }
-    if (within(flowerCart)) near = flowerCart;
+    let distanceToStation = Infinity;
+    for (const obj of yardObjects)
+      if (within(obj)) {
+        const distance = Math.hypot(p.x - obj.box[0], p.z - obj.box[1]);
+        if (distance < distanceToStation && (!near?.m || distance < best + 0.15)) {
+          near = obj;
+          distanceToStation = distance;
+        }
+      }
     if (within(fishingSpot)) near = fishingSpot;
     fishingSpot.label = !fishing.active
       ? '钓鱼'
@@ -1848,6 +2046,7 @@ void main(){
     const gardenView = T.MathUtils.smoothstep(followZ, 0, 6);
     cx += (followX * (camera.aspect < 1 ? 0.97 : 0.83) - cx) * gardenView;
     cz += followZ * 0.17 * gardenView;
+    cx += (followX * 0.92 - cx) * T.MathUtils.smoothstep(-followX, 5, 11);
     const n = T.MathUtils.smoothstep(-followZ, 2, 16);
     cx +=
       n *
@@ -1912,7 +2111,7 @@ void main(){
     walk,
     frame: farmFrame,
     fov: (a) => Math.min(37, Math.max(26, 46 / a)),
-    objects: [fishingSpot, flowerCart],
+    objects: [fishingSpot, ...yardObjects],
     lighting: (light) => paddocks?.lighting(light),
     doors: [
       {
@@ -1942,17 +2141,18 @@ void main(){
         preload: 3.72,
       },
       {
-        x: mineX,
-        z: -1.55,
-        width: 0.56,
-        edge: -1.9,
+        x: -13.36,
+        z: 0,
+        axis: 'x',
+        width: 0.71,
+        edge: -13.31,
         sign: -1,
-        box: [mineX, -2.04, 1.61, 0.88, 2.32],
-        label: '进矿洞',
-        to: 'mine',
-        returnAt: [mineX, -1.04, 0],
-        arrival: [0, 2.71, 2],
-        preload: 3.7,
+        box: [-13.25, 0, 0.82, 1.9, 1.06],
+        label: '青灯山',
+        to: 'quarry',
+        returnAt: [-11.94, 0, 1],
+        arrival: [7.46, 2, 3],
+        preload: 5.41,
       },
       {
         x: 9.39,
@@ -1988,12 +2188,12 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=11' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=12' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=8' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=9' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=8' + suffix);
+  const valley = (suffix) => import('./valley.js?v=9' + suffix);
   async function barnInterior(suffix) {
     const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=3' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishBarn) };
@@ -2004,7 +2204,8 @@ void main(){
     ),
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
-    mine: { load: (suffix) => import('./mine.js?v=2' + suffix), parent: 'farm', track: 'cottage' },
+    quarry: { load: (suffix) => import('./quarry.js?v=1' + suffix), parent: 'farm', track: 'farm' },
+    mine: { load: (suffix) => import('./mine.js?v=3' + suffix), parent: 'quarry', track: 'cottage' },
     town: { load: (suffix) => import('./town.js?v=7' + suffix), parent: 'farm' },
     seedshop: { load: shop, parent: 'town' },
     bakery: { load: shop, parent: 'town' },
@@ -2016,7 +2217,7 @@ void main(){
   const roomIds = Object.keys(scenes);
   const trackFor = (id) => scenes[id]?.track ?? (scenes[id]?.parent === 'town' ? 'cottage' : id);
   async function prepareScene(id, slot) {
-    const parent = slot.parent === 'farm' ? farm : scenes.town.cached;
+    const parent = slot.parent === 'farm' ? farm : scenes[slot.parent].cached;
     const entrance = parent.doors.find((d) => d.to === id);
     let timeout;
     let module;
@@ -2058,14 +2259,7 @@ void main(){
       art,
       say,
       manageHome: () => market.estate(PeachEstate.kinds.length),
-      report: () =>
-        say(
-          '已浇水 ' +
-            plots.filter((q) => q.state === 2).length +
-            ' 块，待收获 ' +
-            plots.filter((q) => q.state === 3).length +
-            ' 块',
-        ),
+      report: () => market.computer(),
       foliage: [shrub, lupine, daisy, moss],
       outside: {
         seasonal,
@@ -2226,14 +2420,14 @@ void main(){
   function updateProximity(t, vx, vz) {
     if (!paddocks && active === farm && p.z < -1) growFarm();
     // Keep the street alive while inside a building, even during a long visit.
-    const town = scenes.town.cached;
+
     for (const id of roomIds) {
       const slot = scenes[id];
       if (slot.cached === active || active.parentId === id) {
         slot.expires = t + cacheSeconds;
         continue;
       }
-      const parent = slot.parent === 'farm' ? farm : town;
+      const parent = slot.parent === 'farm' ? farm : scenes[slot.parent].cached;
       const door = active === parent ? parent.doors.find((d) => d.to === id) : null;
       const distance = door ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity;
       // Look half a second ahead along the actual path, especially for sprinting.
@@ -2282,7 +2476,7 @@ void main(){
   }
   async function travel(door) {
     if (market.isOpen() || crossing || hero.userData.busy() || fishing.active) return;
-    if (locked(door)) return door.barn.manage();
+    if (locked(door)) return say(door.barn.name + '未开放');
     crossing = true;
     hush();
     // Clear the old picking target but keep the held movement keys and touch drag.
