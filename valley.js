@@ -229,13 +229,6 @@ export async function createInterior({
     shade(x, z, 0.8, 0.55);
     block(x, z, 0.11, 0.11);
   }
-  function sign(x, z, w, icon, y = 1.14, direction) {
-    box(walnut, x, y * 0.5, z, 0.13, y, 0.13);
-    const label = surface(art.waymark(icon, direction), false, { alphaTest: 0.5 });
-    const size = direction ? w : 1.08;
-    put(plane, label, x, y, z + 0.098, size, direction ? w * 0.603 : size, 1, -0.16);
-    block(x, z, 0.2, 0.14);
-  }
   function fence(x, z, u, v) {
     const count = Math.ceil(Math.hypot(u - x, v - z) / 1.34),
       dx = (u - x) / count,
@@ -294,7 +287,10 @@ export async function createInterior({
       block(x, z, 0.91, 0.7);
     }
   }
-  function shed(x, z, w, h, tone, trim, title) {
+  const doors = [],
+    livestock = [[], [], []],
+    panels = [[], [], []];
+  function shed(x, z, w, h, tone, trim, pen) {
     const f = z + 1.64;
     shade(x, z, w * 1.65, 5.63);
     block(x, z, w, 3.26);
@@ -314,13 +310,17 @@ export async function createInterior({
     const door = w * 0.397;
     box(dark, x, h * 0.42, f + 0.11, door + 0.18, h * 0.86, 0.125);
     for (const s of [-1, 1]) {
-      box(boards, x + s * door * 0.25, h * 0.4, f + 0.19, door * 0.48, h * 0.76, 0.087);
       box(trim, x + s * door * 0.5, h * 0.42, f + 0.25, 0.088, h * 0.82, 0.113);
+      if (!pond) flush();
+      const hingeX = pond ? 0 : x + s * door * 0.5,
+        hingeZ = pond ? 0 : f + 0.19;
+      const panelX = x + s * door * 0.25 - hingeX;
+      box(boards, panelX, h * 0.4, f + 0.19 - hingeZ, door * 0.48, h * 0.76, 0.087);
       box(
         trim,
-        x + s * door * 0.25,
+        panelX,
         h * 0.395,
-        f + 0.24,
+        f + 0.24 - hingeZ,
         0.069,
         Math.hypot(h * 0.68, door * 0.43),
         0.084,
@@ -328,6 +328,11 @@ export async function createInterior({
         0,
         s * Math.atan((door * 0.43) / (h * 0.68)),
       );
+      if (!pond) {
+        const panel = group(world, hingeX, 0, hingeZ);
+        panels[pen].push(panel);
+        flush(panel);
+      }
       const a = x + s * w * 0.346;
       box(walnut, a, h * 0.5, f + 0.1, w * 0.19, 0.79, 0.13);
       box(glass, a, h * 0.5, f + 0.174, w * 0.152, 0.65, 0.02);
@@ -338,14 +343,13 @@ export async function createInterior({
       glow(a, h * 0.5, f + 0.32, 1.4);
     }
     box(trim, x, h * 0.822, f + 0.25, door + 0.31, 0.11, 0.161);
-    sign(x, f + 0.397, 1.66, title, h - 0.084);
     lantern(x - w / 2 - 0.16, f + 0.33, 1.31);
   }
   await pause();
   if (!pond) {
-    shed(0, -7.92, 5.64, 2.96, 0xad3930, 0xffdea5, 'cow');
-    shed(-pitch, -7.69, 5.21, 2.41, 0xe5ad64, walnut, 'hen');
-    shed(pitch, -7.74, 5.28, 2.6, 0x458171, cream, 'pig');
+    shed(0, -7.92, 5.64, 2.96, 0xad3930, 0xffdea5, 1);
+    shed(-pitch, -7.69, 5.21, 2.41, 0xe5ad64, walnut, 0);
+    shed(pitch, -7.74, 5.28, 2.6, 0x458171, cream, 2);
     flush();
     // The wooden crossbar disappears when the pen is commissioned. A canopy marks a larger barn.
     for (const [k, x, z] of [
@@ -367,18 +371,38 @@ export async function createInterior({
         box(shade, j * 0.25, 1.775, 0.84, 0.25, 0.128, 0.044);
       }
       flush(canopy);
-      const door = {
-        box: [x + pasture.north.x, z + pasture.north.z + 0.13, 2.29, 0.55, 2.1],
-        label: '经营',
-        use: () => pasture.manage(k),
-        priority: 0.55,
-      };
-      objects.push(door);
-      animations.push(() => {
+      const barn = pasture.barns[k],
+        wx = x + pasture.north.x,
+        wz = z + pasture.north.z;
+      doors.push({
+        barn,
+        x: wx,
+        z: wz + 0.2,
+        edge: wz + 0.04,
+        width: 0.8,
+        sign: -1,
+        preload: 5,
+        box: [wx, wz, 2.15, 0.73, 2.14],
+        to: barn.id,
+        arrival: [0, 2.63, 2],
+        returnAt: [wx, wz + 1.33, 0],
+        get label() {
+          return (pasture.state().estate.pens[k].level ? '进入' : '开通') + barn.name;
+        },
+      });
+      let slide = 0,
+        prior = 0;
+      animations.push((t) => {
         const { level } = pasture.state().estate.pens[k];
         bar.visible = !level;
         canopy.visible = level === 2;
-        door.label = (level ? '管理' : '开通') + ['鸡舍', '牛舍', '猪舍'][k];
+        const approaching = Math.hypot(pasture.player.x - wx, pasture.player.z - wz) < 2.1;
+        const open = level && (approaching || livestock[k].some((r) => r.obj.atThreshold));
+        slide = T.MathUtils.clamp(slide + Math.max(0, t - prior) * (open ? 3.4 : -2.4), 0, 1);
+        prior = t;
+        const angle = T.MathUtils.smoothstep(slide, 0, 1) * 1.54;
+        panels[k][0].rotation.y = -angle;
+        panels[k][1].rotation.y = angle;
       });
     }
     cyl(0xbb8f6b, half, 1.855, -8.45, 1.63, 3.71);
@@ -445,7 +469,6 @@ export async function createInterior({
         leaves[1].rotation.y = -state.angle;
       });
     }
-    sign(3.21, 5.42, 1.86, 'field', 1.14, 'down');
     for (const x of [-half, half])
       for (let i = 0; i < 12; i++) patch(x + range(-0.24, 0.24), range(-5.1, 1.64), range(0.33, 0.7));
     for (const [x, z] of [
@@ -477,10 +500,9 @@ export async function createInterior({
   if (pond) {
     lantern(-8.13, -5.02);
     lantern(-5.87, -5.03);
-    sign(-9.23, -5.04, 1.74, 'home', 1.14, 'up');
     fence(-10.4, -5.46, -8.04, -5.46);
     fence(-5.91, -5.46, 9.96, -5.46);
-    shed(6.99, -4.08, 3.68, 2.03, 0xd09c64, walnut, 'fish');
+    shed(6.99, -4.08, 3.68, 2.03, 0xd09c64, walnut);
     tree(-4.03, -5.71, 5.76, true);
     tree(2.41, -5.83, 4.93);
     tree(-10.54, 1.68, 5.54, true);
@@ -741,13 +763,88 @@ export async function createInterior({
   }
   ground.receiveShadow = true;
   world.add(ground);
+  // Both sides of a doorway sample the same itinerary. Re-entering a cached room
+  // or restoring a save at midnight never creates a second copy of an animal.
+  function route(pen, slot, fieldX, fieldZ) {
+    const minute = pasture.minutes;
+    const barn = pasture.barns[pen],
+      x = (pen - 1) * pitch,
+      bed = barn.beds[slot];
+    const offset = slot * 5;
+    let q = 0,
+      leaving = false,
+      night = false;
+    if (minute >= 1080) {
+      q = minute - 1080 - offset;
+      night = true;
+    } else if (minute < 390) {
+      q = 11 - (minute - 360 - offset);
+      leaving = night = true;
+    } else {
+      const start = 570 + slot * 24 + pen * 3;
+      if (minute >= start) {
+        const phase = (minute - start) % 96;
+        // A short daytime visit, with a clear gap before the evening return.
+        if (minute - phase < 1045) {
+          q = Math.min(phase, 26 - phase);
+          leaving = phase > 13;
+        }
+      }
+    }
+    if (q <= 0) return { inside: false, x: fieldX, z: fieldZ, lift: 0 };
+    const inside = q >= 5,
+      atThreshold = q > 3.15 && q < 6.45;
+    if (q >= 11)
+      return { inside, x: bed, z: barn.bedZ, lift: 0.085, heading: -0.23 * Math.sign(bed), sleep: night };
+    function segment(x0, z0, x1, z1, t) {
+      const a = T.MathUtils.lerp(x0, x1, t),
+        b = T.MathUtils.lerp(z0, z1, t);
+      return {
+        inside,
+        atThreshold,
+        x: a,
+        z: b,
+        lift: inside ? 0.085 * T.MathUtils.smoothstep(q, 10, 11) : 0,
+        heading: Math.atan2(x1 - x0, z1 - z0) + (leaving ? PI : 0),
+      };
+    }
+    if (q < 3.5) return segment(fieldX, fieldZ, x, -4.28, q / 3.5);
+    if (!inside) return segment(x, -4.28, x, doors[pen].z - pasture.north.z - 0.42, (q - 3.5) / 1.5);
+    if (q < 7) return segment(0, 4.12, 0, 0.69, (q - 5) / 2);
+    if (q < 9.6) return segment(0, 0.69, bed, 0.42, (q - 7) / 2.6);
+    return segment(bed, 0.42, bed, barn.bedZ, (q - 9.6) / 1.4);
+  }
+  function animateAnimals(t, pen = -1) {
+    const inside = pen >= 0;
+    if (pen <= 0) pasture.updateHens(t, inside, route);
+    for (const k of [1, 2])
+      if (!inside || pen === k) for (const animal of livestock[k]) animal.pose(t, inside);
+  }
+  function bindBarn(room, pen) {
+    const residents = livestock[pen];
+    // The farm owns the meshes, including shadows and interaction sprites.
+    // Borrow them only while this room is active, never during preload.
+    room.objects.push(...residents.map((r) => r.obj));
+    room.enter = () => {
+      for (const r of residents) room.world.add(...r.parts);
+    };
+    room.leave = () => {
+      for (const r of residents) world.add(...r.parts);
+    };
+    const frame = room.frame;
+    room.frame = (t, ...args) => {
+      animateAnimals(t, pen);
+      return frame(t, ...args);
+    };
+  }
   if (!pond) {
-    pasture.updateHens(0);
     for (const hen of pasture.hens) {
-      world.add(hen, hen.userData.badge, hen.userData.sh);
+      const parts = [hen, hen.userData.badge, hen.userData.sh];
+      world.add(...parts);
+      livestock[0].push({ obj: hen, parts });
       objects.push(hen);
     }
-    animations.push(pasture.updateHens);
+    animations.unshift((t) => animateAnimals(t));
     const contact = own(
       new T.MeshBasicMaterial({
         map: aura,
@@ -783,7 +880,9 @@ export async function createInterior({
     const milk = badge(false),
       truffle = badge(true);
     function animal(i, x, z) {
-      const pig = i % 4 >= 2;
+      const pig = i % 4 >= 2,
+        pen = pig ? 2 : 1,
+        slot = (i % 2) + (i >= 4 ? 2 : 0);
       const skin = pig ? (i % 2 === 0 ? 0xffac96 : 0xffc3a0) : 0xfff1d8;
       const spots = pig ? 0xed7d70 : i % 2 === 0 ? 0x372f3b : 0x934626;
       const root = group(world, x, 0, z),
@@ -813,8 +912,6 @@ export async function createInterior({
       ball(skin, 0, 0.037, 0.142, 0.89, 0.778, 0.726);
       ball(pig ? 0xee7e79 : 0xffab98, 0, -0.082, 0.452, pig ? 0.413 : 0.637, 0.311, 0.255);
       for (const s of [-1, 1]) {
-        ball(0x352332, 0.187 * s, 0.091, 0.454, 0.079, 0.121, 0.055);
-        ball(0xfff9db, 0.187 * s - 0.009, 0.112, 0.479, 0.025, 0.036, 0.022);
         ball(0x8e4045, 0.094 * s, -0.069, 0.565, 0.059, 0.088, 0.041);
         ball(0xfd8a73, 0.286 * s, -0.007, 0.414, 0.109, 0.058, 0.037);
         ball(spots, 0.411 * s, 0.288, 0.077, 0.35, 0.184, 0.212, 0, 0, s * (pig ? 1 : 0.245));
@@ -826,6 +923,12 @@ export async function createInterior({
       }
       if (!pig) ball(spots, 0, 0.417, 0.181, 0.275, 0.132, 0.226);
       flush(head);
+      const eyes = group(head, 0, 0.091, 0);
+      for (const s of [-1, 1]) {
+        ball(0x352332, 0.187 * s, 0, 0.454, 0.079, 0.121, 0.055);
+        ball(0xfff9db, 0.187 * s - 0.009, 0.021, 0.479, 0.025, 0.036, 0.022);
+      }
+      flush(eyes);
       const legs = [];
       for (const s of [-1, 1]) {
         const pair = group(root, 0, 0.445, 0);
@@ -862,20 +965,29 @@ export async function createInterior({
       const icon = new T.Sprite(pig ? truffle : milk);
       icon.scale.setScalar(0.472);
       world.add(icon);
-      let last = -12,
+      let previousInside,
+        last = -12,
         now = 0;
       const obj = {
         animal: true,
         box: [x, z, 1.33 * scale, 1.32 * scale, 1.23 * scale],
         use() {
           last = now;
-          pasture.care(i, root.position);
+          pasture.care(i, root.getWorldPosition(new T.Vector3()));
         },
       };
       objects.push(obj);
-      animations.push((t) => {
+      livestock[pen].push({ obj, parts: [root, icon], pose });
+      function pose(t, inside) {
+        const dt = t - now;
         now = t;
-        obj.inactive = !pasture.owned(i);
+        const time = t * 0.44 + i * 2.17;
+        const path = route(pen, slot, x + 0.457 * sin(time), z + 0.38 * cos(time * 1.4));
+        const owned = pasture.owned(i);
+        obj.atThreshold = owned && path.atThreshold;
+        const entering = obj.inactive || previousInside !== inside;
+        previousInside = inside;
+        obj.inactive = !owned || path.inside !== inside;
         root.visible = !obj.inactive;
         if (obj.inactive) {
           icon.visible = false;
@@ -887,12 +999,18 @@ export async function createInterior({
         scale = adultScale * (1 - (0.39 * a.young) / (pig ? 3 : 4));
         root.scale.setScalar(scale);
         obj.box[2] = obj.box[3] = 1.33 * scale;
-        const time = t * 0.44 + i * 2.17,
-          stride = sin(t * 6.2 + i);
-        const move = Math.min(1, Math.max(0, (since - 0.72) * 2.1));
-        root.position.x += move * (x + 0.457 * sin(time) - root.position.x);
-        root.position.z += move * (z + 0.38 * cos(time * 1.4) - root.position.z);
-        root.rotation.y = (i % 2 ? -1 : 1) * 0.797 + 0.34 * cos(time);
+        const stride = sin(t * 6.2 + i);
+        const move = path.heading != null ? 1 : Math.min(1, Math.max(0, (since - 0.72) * 2.1));
+        root.position.x += move * (path.x - root.position.x);
+        root.position.z += move * (path.z - root.position.z);
+        root.position.y = path.lift;
+        const resting = path.sleep && since > 1.15;
+        const walking = !resting && (!inside || path.lift < 0.085);
+        const heading = path.heading ?? (i % 2 ? -1 : 1) * 0.797 + 0.34 * cos(time);
+        const delta = heading - root.rotation.y;
+        root.rotation.y = entering
+          ? heading
+          : root.rotation.y + Math.atan2(sin(delta), cos(delta)) * (1 - Math.exp(-dt * 9));
         const happy = since < 1 ? sin(PI * since) : 0;
         body.position.y = 0.62 + 0.016 * abs(stride) + 0.021 * sin(t * 2.5) + 0.038 * happy;
         head.rotation.x =
@@ -900,21 +1018,37 @@ export async function createInterior({
         head.rotation.y = 0.147 * sin(time * 2.1);
         head.rotation.z = 0.113 * happy;
         tail.rotation.z = sin(t * 3 + i) * 0.47;
-        legs[0].rotation.x = stride * 0.177 * move;
+        if (resting) {
+          body.position.y = 0.415 + 0.012 * sin(1.81 * t + i);
+          head.rotation.x = 0.28 + 0.029 * sin(1.81 * t + i);
+          head.rotation.y = 0.19;
+          head.rotation.z = 0.13;
+          tail.rotation.z = 0.09;
+        }
+        eyes.scale.y = resting ? 0.15 : 1;
+        for (const pair of legs) {
+          pair.position.y = resting ? 0.146 : 0.445;
+          pair.scale.y = resting ? 0.31 : 1;
+        }
+        legs[0].rotation.x = walking ? stride * 0.177 * move : 0;
         legs[1].rotation.x = -legs[0].rotation.x;
-        obj.box[0] = root.position.x + pasture.north.x;
-        obj.box[1] = root.position.z + pasture.north.z;
+        obj.box[0] = root.position.x + (inside ? 0 : pasture.north.x);
+        obj.box[1] = root.position.z + (inside ? 0 : pasture.north.z);
         obj.label = a.ready ? (pig ? '捡松露' : '挤奶') : a.last === day ? '抚摸' : pig ? '喂猪' : '喂牛';
         obj.priority = a.ready ? -0.25 : a.last === day ? 0.25 : 0;
-        icon.visible = a.ready || since < 1.15;
-        icon.material = a.ready ? (pig ? truffle : milk) : pasture.loveBadge;
+        icon.visible = resting || a.ready || since < 1.15;
+        icon.scale.setScalar(resting ? 0.331 : 0.472);
+        icon.material = resting ? pasture.sleepBadge : a.ready ? (pig ? truffle : milk) : pasture.loveBadge;
         icon.position.set(
           root.position.x,
-          scale * 1.48 + 0.08 * sin(t * 3) + (a.ready ? 0 : 0.31 * since),
+          path.lift +
+            scale * (resting ? 1.25 : 1.48) +
+            0.06 * sin(t * 2 + i) +
+            (a.ready || resting ? 0 : 0.31 * since),
           root.position.z,
         );
         obj.box[4] = scale * 1.34 + (icon.visible ? 0.48 : 0);
-      });
+      }
     }
     animal(0, -2.3, -3.21);
     animal(1, 2.03, -1.09);
@@ -924,6 +1058,7 @@ export async function createInterior({
     animal(5, 1.85, -3.91);
     animal(6, 7.46, -3.53);
     animal(7, 11.03, -1.02);
+    animateAnimals(0);
   }
   const petals = own(
     new T.InstancedMesh(plane, own(new T.MeshBasicMaterial({ color: 0xffceb9, side: T.DoubleSide })), 128),
@@ -1015,8 +1150,9 @@ export async function createInterior({
     },
     fov: (a) => (pond ? Math.min(37, Math.max(27, 45 / a)) : Math.min(40, Math.max(29, 54 / a))),
     help: pond ? '到木栈桥养鱼 · 西北回农场' : '左鸡舍 · 中牛舍 · 右猪舍',
+    bindBarn,
     doors: !pond
-      ? []
+      ? doors
       : [
           {
             x: -6.97,

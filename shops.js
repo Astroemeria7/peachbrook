@@ -78,11 +78,6 @@ export async function furnishShop(k) {
     box(brass, x, y, z + 0.074, w + 0.06, h + 0.06, 0.041);
     add(plane, surface(canvas), x, y, z + 0.104, w, h, 1);
   }
-  function sign(x, y, z, size) {
-    const m = surface(k.waymark(id));
-    m.alphaTest = 0.5;
-    add(plane, m, x, y, z + 0.12, size, size, 1, -0.1);
-  }
   function rack(x) {
     cabinet(x, -3.51, 2.62, 0.8, 0.88);
     box(beam, x, 1.96, -3.94, 2.62, 2.4, 0.12);
@@ -211,7 +206,6 @@ export async function furnishShop(k) {
     const halo = glow(0, 1.13, -2.63, 3, 0xff741e, 0.7);
     loaf(-0.42, 0.85, -2.55, 0.84);
     loaf(0.45, 0.85, -2.56, 0.78);
-    sign(0, 2.68, -3.013, 1.17);
     room.focus = [0, 1.67, -2.22, 0xff873a, 5.4];
     room.frame = (t, mode, l) => {
       const f = sin(5 * t);
@@ -331,7 +325,6 @@ export async function furnishShop(k) {
       box(leaf, 0.736 * sin(a), 2.55 + 0.653 * cos(a), -3.79, 0.428, 0.183, 0.171, 0, 0, -a);
       bloom(0.729 * sin(a), 2.55 + 0.64 * cos(a), -3.654, 0.77, colors[i % 5]);
     }
-    sign(0, 1.56, -3.538, 1.12);
     cabinet(0, -3.389, 2.14, 0.787, 1.09);
     for (let i = -1; i <= 1; i++) jug(i * 0.61, 0.79, -3.46, 0.309, i ? jade : cream);
     inspect(0, -3.389, 2.14, 1.09, 3.23, '看花语', '雏菊 · 藏在心里的喜欢。');
@@ -460,7 +453,6 @@ export async function furnishShop(k) {
     duck(-1.88, 1, -0.27, 0.91);
     cabinet(-5.09, -3.45, 2.87, 1.03, 0.94);
     for (let j = 0; j < 4; j++) box(j % 2 ? wood : honey, -5.06, 1.12 + j * 0.16, -3.42, 2.16, 0.154, 0.54);
-    sign(0, 2.41, -3.91, 1.5);
     for (let i = -1; i <= 1; i++) {
       box(i ? oak : wood, i * 0.65, 0.85, -3.31, 0.54, 1.63, 0.48, 0, 0, i * 0.075);
       box(beam, i * 0.65, 0.65, -3.01, 0.64, 0.11, 0.14);
@@ -494,7 +486,6 @@ export async function furnishShop(k) {
   }
   if (tea) {
     room.focus = [3.5, 1.93, -1.17, 0xffac54, 6.7];
-    sign(0, 2.24, -3.91, 1.42);
     const paper = basic({ color: 0xff9a67 });
     for (const x of [-5.72, -3.84, -0.98, 0.98, 3.84, 5.72]) {
       const y = 2.52 + 0.261 * cos(2 * x);

@@ -259,12 +259,6 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   }
   await pause();
   // Paired storefronts, striped canvas awnings and painted wood fascia.
-  const marks = new Map();
-  function badge(icon, x, y, z, size, direction = '') {
-    const key = icon + direction;
-    if (!marks.has(key)) marks.set(key, surface(art.waymark(icon, direction), true, { alphaTest: 0.5 }));
-    put(plane, marks.get(key), x, y, z, size, direction ? size * 0.604 : size, 1, -0.25);
-  }
   const greenTiles = own(tiles.clone());
   greenTiles.color.set(0x59dded);
 
@@ -452,8 +446,6 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         }
       }
     }
-    const size = hall ? 1.06 : 1.53;
-    badge(style, x, h + (hall ? -0.3 : wood ? 0.42 : 0.18), f + (tea ? 1.69 : wood ? 1.49 : 1.03), size);
     if (!hall) for (const side of [-1, 1]) block(x + side * 2.04, f + 0.61, 2, wood ? 1.64 : 1.16);
     entrances.push({
       x,
@@ -462,7 +454,7 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       edge: f + 0.89,
       sign: -1,
       to: style,
-      label: hall ? '进门' : '进店',
+      label: { bakery: '面包房', woodshop: '木工坊', hall: '公所', florist: '花舍', teahouse: '茶屋' }[style],
       box: [x, f + 0.44, 1.54, 0.76, 2.21],
       arrival: [0, 2.86, 2],
       returnAt: [x, f + 1.58, 0],
@@ -622,8 +614,6 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     for (let y of [0.43, 0.79]) box(oak, -28.76, y, 0.875 * s, 4.32, 0.087, 0.09);
     for (let j = 0; j < 4; j++) box(oak, -27.42 - j * 0.839, 0.47, s * 0.875, 0.097, 0.81, 0.097);
   }
-  card(props[8], -25.96, 1.18, -0.94, 1.17);
-  block(-25.96, 1.18, 0.18, 0.23);
   prop(7, -25.59, -2.36, 1.09);
   prop(6, 25.58, -2.32, 1.19);
   // A pair of short flower-lined alleys and garden benches.
@@ -806,13 +796,6 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
       ball(0x9de8ee, x + 0.36 + 0.68 * a, 1.59 + 0.89 * a - 1.93 * a * a, z, 0.074, 0.102, 0.073);
     }
     target([x, z, 2.64, 2.64, 1.86], '听水声', '小石鱼吐出一串水珠，落在睡莲旁。');
-  }
-  for (const x of [-16.5, -5.5, 5.5, 16.5]) {
-    box(walnut, x, 0.83, -1.87, 0.117, 1.66, 0.12);
-    block(x, -1.87, 0.19, 0.15);
-    const i = Math.round((x + 16.5) / 11);
-    badge(entrances[i].to, x, 1.66, -1.76, 1.51, 'left');
-    badge(entrances[i + 1].to, x, 0.74, -1.76, 1.51, 'right');
   }
   await pause();
   // Instanced townspeople with breathing, blinking and a greeting gesture.

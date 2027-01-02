@@ -638,7 +638,7 @@ const PeachMarket = (() => {
           '</b>';
         stock.append(row);
       }
-      receipt.textContent = '在「经营」里购买动物、查看繁育进度';
+      receipt.textContent = '每天 6 时起陆续出门，18 时起回棚休息';
     }
     function showMine() {
       const { ore, bag } = wallet();
@@ -849,7 +849,9 @@ const PeachMarket = (() => {
       receipt.textContent = '每天免费投喂 · 喂满两天，一尾变两尾';
     }
     function showMap() {
-      const here = area();
+      const location = area();
+      const inBarn = ['coop', 'cowshed', 'pigsty'].includes(location);
+      const here = inBarn ? 'ranch' : location;
       const places = {
         ranch: [130, 40, '花铃牧场'],
         farm: [130, 130, '自家农场'],
@@ -893,7 +895,9 @@ const PeachMarket = (() => {
         town: '从西向东 · 面包房、木工坊、公所、花舍、茶屋',
         mine: '沿铁轨向下回农场。',
       };
-      receipt.textContent = hints[here] || '沿地毯向下出门。';
+      receipt.textContent = inBarn
+        ? '沿草垫向下出门 · 18 时归棚，6 时出门'
+        : hints[here] || '沿地毯向下出门。';
     }
     function showBait() {
       const { coins } = wallet();

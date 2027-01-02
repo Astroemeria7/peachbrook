@@ -1,6 +1,6 @@
 // Timber shell, window light, camera, collision and render batches shared by all interiors.
 export async function createInterior(
-  { pause, T, camera, paint, tex, aura, art, say, report, manageHome, foliage, id, entrance },
+  { pause, T, camera, paint, tex, aura, art, say, report, manageHome, foliage, id, entrance, barn },
   furnish,
 ) {
   const florist = id === 'florist',
@@ -155,6 +155,7 @@ export async function createInterior(
   if (florist) floor.color.setHex(0xf8ffed);
   if (hall) floor.color.setHex(0xd2c3c1);
   if (tea) floor.color.setHex(0xcbbaa1);
+  if (barn) floor.color.setHex(barn.floor);
   if (woodshop) floor.color.setHex(0xca9e7e);
   await pause();
   function textile(red = false) {
@@ -289,7 +290,7 @@ export async function createInterior(
     box(honey, s * 1.03, 0.81, 4.25, 0.41, 0.09, 0.41);
   }
   box(oak, 0, -0.015, 4.33, 1.84, 0.12, 0.51);
-  rug(scarlet, 0, 3.43, 1.65, 1.14);
+  if (!barn) rug(scarlet, 0, 3.43, 1.65, 1.14);
 
   const lampGlass = basic({ color: 0xffebac });
   function lamp(x, y, z, k = 1) {
@@ -384,7 +385,10 @@ export async function createInterior(
     cyl(beam, x, 3.23, -3.67, 0.072, 2.56, pi / 2);
     for (let i of [-1, 1]) {
       ball(brass, x + i * 1.26, 3.23, -3.67, 0.15, 0.15, 0.15);
-      if (woodshop || tea) {
+      if (barn) {
+        box(wood, x + i * 0.99, 2.24, -3.72, 0.19, 1.81, 0.12);
+        for (const y of [1.59, 2.89]) box(iron, x + i * 0.99, y, -3.64, 0.24, 0.061, 0.047);
+      } else if (woodshop || tea) {
         for (let j = 0; j < 6; j++)
           box(tea ? beam : oak, x + i * 0.56, 1.58 + 0.256 * j, -3.69, 1.09, 0.036, 0.067);
         if (tea) box(0x8b3953, x + i * 0.55, 3.04, -3.62, 1.08, 0.45, 0.051);
@@ -693,7 +697,8 @@ export async function createInterior(
     ? await furnish({
         id,
         manageHome,
-        waymark: art.waymark,
+        barn,
+        makeLayer,
         T,
         world,
         own,
@@ -765,14 +770,19 @@ export async function createInterior(
   flush();
   // Every optional piece owns its render batches, lights and collision boxes.
   // Warm them together, then toggle only the groups on a successful purchase.
-  function part(id, enabled, draw) {
-    layer = new T.Group();
-    layer.name = id;
-    layers.push({ group: layer, enabled });
-    world.add(layer);
+  function makeLayer(id, draw) {
+    flush();
+    const group = new T.Group();
+    group.name = id;
+    layer = group;
+    world.add(group);
     draw();
     flush();
     layer = world;
+    return group;
+  }
+  function part(id, enabled, draw) {
+    layers.push({ group: makeLayer(id, draw), enabled });
   }
   function wing(s) {
     const x = s * 10;

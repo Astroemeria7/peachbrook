@@ -248,9 +248,7 @@ async function begin() {
     card(props[i], x, z, (h * art.objects[i].width) / art.objects[i].height, h);
   placeProp(6, -5.95, -1.04, 1.25);
   placeProp(7, -0.72, -1.91, 1.03);
-  placeProp(8, 3.69, 1.19, 1.06);
   placeProp(7, 9.29, -1.72, 1.18);
-  placeProp(8, 9.38, -1.01, 1.16);
 
   cottage();
   function grove(x, z, s, rose = false) {
@@ -329,18 +327,6 @@ async function begin() {
   }
   box(boards, mineX, 1.98, -2.056, 2.165, 0.26, 0.33);
   for (let i = 0; i < 5; i++) box(i % 2 ? oak : dark, mineX, 0.029, -2.05 + i * 0.28, 1.03, 0.049, 0.12);
-  const pickSign = cardMat(
-    paint(42, 28, (c, B, O, P) => {
-      B(0, 0, 42, 28, '#38212c');
-      B(2, 2, 38, 24, '#965430');
-      B(4, 4, 34, 20, '#613122');
-      P([11, 21, 24, 9, 27, 11, 15, 24], '#ffb94e');
-      P([12, 6, 20, 5, 28, 8, 33, 16, 33, 21, 26, 13, 20, 10], '#fff3b7');
-      B(5, 12, 3, 3, '#f5c073');
-      B(34, 12, 3, 3, '#f5c073');
-    }),
-  );
-  card(pickSign, mineX, -1.79, 0.836, 0.56, 1.76);
   lantern(mineX - 0.99, -1.58, 0.83);
   const jettyZ = 3.55,
     jettyX = bank(jettyZ) - 2.13;
@@ -415,34 +401,8 @@ async function begin() {
     box(oak, jettyX + 0.68, 0.16, z, 0.148, 0.6, 0.148);
     box(0xd4995b, jettyX + 0.68, 0.47, z, 0.165, 0.05, 0.165);
   }
-  box(oak, jettyX + 0.32, 0.59, jettyZ - 0.65, 0.065, 0.9, 0.075);
-  const fishSign = cardMat(
-    paint(46, 30, (c, B, O, P) => {
-      B(0, 0, 46, 30, '#50291e');
-      B(2, 2, 42, 26, '#ac662e');
-      B(3, 3, 40, 23, '#633926');
-      O(19, 15, 12, 7, '#ffe698');
-      P([28, 15, 39, 7, 39, 23], '#ffe698');
-      B(12, 12, 4, 4, '#613125');
-      B(4, 4, 2, 2, '#ffcc6c');
-      B(40, 4, 2, 2, '#ffcc6c');
-    }),
-  );
-  card(fishSign, jettyX + 0.32, jettyZ - 0.65, 0.71, 0.46, 0.73);
   lantern(3.28, -1.78, 1.68);
   lantern(-6.41, 1.6, 1.46);
-  // Two waymarked lanes continue past the house and the vegetable beds.
-  function trailSign(x, z, icon, direction) {
-    box(boards, x, 0.64, z, 0.125, 1.28, 0.125);
-    const mark = cardMat(art.waymark(icon, direction));
-    if (direction) box(oak, x, 1.18, z, 1.65, 0.99, 0.12);
-    place(plane, mark, x, 1.18, z + 0.098, direction ? 1.61 : 1.08, direction ? 0.97 : 1.08, 1, -0.16);
-    for (const dx of [-0.56, 0.56]) card(daisy, x + dx, z + 0.04, 0.74, 0.46);
-    solids.push([x, z, 0.12, 0.11]);
-  }
-  trailSign(-3.62, 1.34, 'field');
-  trailSign(2.15, -3.12, 'cow', 'up');
-  trailSign(3.49, 5.13, 'fish', 'down');
   // Reflect meshes in the water plane. Only the rippling UVs change when the camera rests.
   const mirror = new T.PerspectiveCamera(),
     reflection = new T.WebGLRenderTarget(512, 288);
@@ -721,6 +681,16 @@ async function begin() {
     P([4, 7, 6, 5, 9, 5, 12, 9, 15, 5, 18, 5, 20, 7, 20, 11, 12, 19, 4, 11], '#ee5652');
     B(6, 7, 3, 3, '#ffceb3');
   });
+  const sleepBadge = henBadge((c, B) => {
+    for (const [x, y, k] of [
+      [1, 10, 2],
+      [14, 2, 1.4],
+    ]) {
+      for (let i = 0; i < 6; i++) B(x + (5 - i) * k, y + i * k, k * 1.4, k * 1.4, '#ffefd4');
+      for (const j of [0, 5]) B(x, y + j * k, k * 6, k * 1.4, '#ffefd4');
+    }
+  });
+  sleepBadge.opacity = 0.78;
   const goldenHen = props[0].clone();
   goldenHen.color.setHex(0xffd688);
   const hens = flock.birds.map((_, i) => {
@@ -734,7 +704,7 @@ async function begin() {
     h.use = () => {
       if (i >= estate.pens[0].size) return;
       const bird = flock.birds[i];
-      hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.position.clone().add(north));
+      hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.getWorldPosition(new T.Vector3()));
       h.userData.petted = elapsed;
       const result = PeachFlock.visit(flock, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
@@ -1492,63 +1462,91 @@ void main(){
 
     water.visible = meadow.visible = true;
   }
-  function updateHens(t) {
+  function updateHens(t, inside, route) {
     hens.forEach((h, i) => {
       const { badge, petted, sh } = h.userData,
         bird = flock.birds[i];
-      h.inactive = i >= estate.pens[0].size;
+      const path = route(
+        0,
+        i,
+        [-11.1, -9.55, -6.75, -7.19][i] + 0.49 * sin(t * 0.52 + i * 2.03),
+        [-2.51, -0.72, -3.51, -0.92][i] + 0.42 * cos(t * 0.63 + i * 4),
+      );
+      h.atThreshold = i < estate.pens[0].size && path.atThreshold;
+      h.inactive = i >= estate.pens[0].size || path.inside !== inside;
       h.visible = sh.visible = !h.inactive;
       if (h.inactive) {
         badge.visible = false;
         return;
       }
-      let x = [-11.1, -9.55, -6.75, -7.19][i] + 0.49 * sin(t * 0.52 + i * 2.03),
-        z = [-2.51, -0.72, -3.51, -0.92][i] + 0.42 * cos(t * 0.63 + i * 4);
+      let { x, z } = path;
       const since = t - petted;
       const height = PeachFlock.adult(i, bird) ? 0.68 : 0.37 + bird.careDays * 0.055;
       h.material = height < 0.68 ? props[1] : i === 1 ? goldenHen : props[i % 3];
-      h.scale.set((cos(t * 0.52 + i * 2.03) > 0 ? 1 : -1) * height, height, 1);
+      const resting = path.sleep && since > 1.15;
+      const facing = path.heading == null ? cos(t * 0.52 + i * 2.03) : sin(path.heading);
+      const sizeY = height * (resting ? 0.74 + 0.018 * sin(2 * t + i) : 1);
+      h.scale.set((facing >= 0 ? 1 : -1) * height, sizeY, 1);
       // Stay in reach during the pat, then ease back onto the normal wandering path.
-      const blend = Math.min(1, Math.max(0, (since - 0.65) / 0.55));
+      const blend = path.heading != null ? 1 : Math.min(1, Math.max(0, (since - 0.65) / 0.55));
       x = h.position.x + (x - h.position.x) * blend;
       z = h.position.z + (z - h.position.z) * blend;
-      h.position.set(x, height * 0.465 + 0.028 * Math.abs(sin(t * 6 + i)), z);
+      h.position.set(x, sizeY * 0.465 + (resting ? 0 : 0.028 * Math.abs(sin(t * 6 + i))) + path.lift, z);
       if (since > 0.24 && since < 0.7) h.position.y += 0.19 * sin(((since - 0.24) * Math.PI) / 0.46);
-      sh.position.set(x, 0.018, z);
+      sh.position.set(x, 0.018 + path.lift, z);
       sh.scale.set(height * 1.18, height * 0.8, 1);
       const heart = since > 0.22 && since < 1.14;
-      badge.visible = heart || bird.eggs > 0;
+      badge.visible = resting || heart || bird.eggs > 0;
       if (badge.visible) {
-        badge.material = heart ? loveBadge : eggBadge;
+        badge.scale.setScalar(resting ? 0.294 : 0.36);
+        badge.material = resting ? sleepBadge : heart ? loveBadge : eggBadge;
         badge.position.set(x, height + 0.25 + (heart ? since * 0.38 : 0.035 * sin(3 * t + i)), z);
       }
       const cared = bird.lastCare === day;
       h.label = bird.eggs ? '收蛋' : cared ? '抚摸' : '喂食';
-      h.box[0] = x + north.x;
-      h.box[1] = z + north.z;
+      h.box[0] = x + (inside ? 0 : north.x);
+      h.box[1] = z + (inside ? 0 : north.z);
       h.box[2] = Math.max(0.55, height);
       h.box[4] = height + (badge.visible ? 0.47 : 0);
       h.priority = bird.eggs ? -0.4 : cared ? 0.63 : 0;
     });
   }
+  const barns = [
+    { id: 'coop', name: '鸡舍', floor: 0xf6cf99 },
+    { id: 'cowshed', name: '牛舍', floor: 0xd6b398 },
+    { id: 'pigsty', name: '猪舍', floor: 0xedbfa5 },
+  ].map((barn, pen) => ({
+    ...barn,
+    pen,
+    beds: [-2.02, 2.02, -4.83, 4.83],
+    bedZ: -1.68,
+    get expanded() {
+      return estate.pens[pen].level === 2;
+    },
+    manage: () => market.estate(pen),
+  }));
   const pasture = {
+    barns,
+    sleepBadge,
+    get minutes() {
+      return minutes;
+    },
     north,
     player: p,
     hens,
     updateHens,
     loveBadge,
     state: () => ({ yard, day, estate }),
-    manage: (k) => market.estate(k),
     owned: (i) => PeachEstate.owned(estate, i),
     care(i, target) {
       if (!PeachEstate.owned(estate, i)) return;
       const a = yard.herd[i];
-      hero.userData.perform(a.last === day ? 'pet' : 'feed', target.clone().add(north));
+      hero.userData.perform(a.last === day ? 'pet' : 'feed', target);
       const result = PeachPasture.care(yard, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
     },
   };
-  const notice = { box: [-3.62, 1.34, 1.61, 0.31, 1.53], label: '农场经营', use: () => market.estate() };
+  const flowerCart = { box: [-5.95, -1.04, 1.42, 0.52, 1.25], label: '农场经营', use: () => market.estate() };
   function farmFrame(t, running) {
     near = null;
     if (paddocks) {
@@ -1580,7 +1578,7 @@ void main(){
         best = score;
       }
     }
-    if (within(notice) && (!near || p.z < 1.18)) near = notice;
+    if (within(flowerCart)) near = flowerCart;
     if (within(fishingSpot)) near = fishingSpot;
     fishingSpot.label = !fishing.active
       ? '钓鱼'
@@ -1660,7 +1658,7 @@ void main(){
     walk,
     frame: farmFrame,
     fov: (a) => Math.min(37, Math.max(26, 46 / a)),
-    objects: [fishingSpot, notice],
+    objects: [fishingSpot, flowerCart],
     lighting: (light) => paddocks?.lighting(light),
     help: '北边畜棚 · 南下鱼塘 · 过桥进镇',
     doors: [
@@ -1737,17 +1735,24 @@ void main(){
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=8' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=9' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=4' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=5' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=5' + suffix);
+  const valley = (suffix) => import('./valley.js?v=6' + suffix);
+  async function barnInterior(suffix) {
+    const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=1' + suffix)]);
+    return { createInterior: (opts) => shell.createInterior(opts, decor.furnishBarn) };
+  }
   const scenes = {
+    ...Object.fromEntries(
+      barns.map((barn) => [barn.id, { load: barnInterior, barn, parent: 'farm', track: 'cottage' }]),
+    ),
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=3' + suffix), parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=4' + suffix), parent: 'farm' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
     hall: { load: shop, parent: 'town' },
@@ -1788,6 +1793,7 @@ void main(){
       entrance: { from: slot.parent, returnAt: entrance?.returnAt },
       mining,
       pasture,
+      barn: slot.barn,
       speak,
       pause: buildPause,
       T,
@@ -1825,6 +1831,7 @@ void main(){
     try {
       built.parentId = slot.parent;
       await warmRoom(built);
+      if (slot.barn) paddocks.bindBarn(built, slot.barn.pen);
       built.decorate?.(estate.house);
       slot.cached = built;
       return built;
@@ -1943,6 +1950,7 @@ void main(){
         room.join(north, scene);
         paddocks = room;
         farm.objects.push(...room.objects);
+        farm.doors.push(...room.doors);
         room.lighting(light);
         room.animate(elapsed);
         renderer.shadowMap.needsUpdate = true;
@@ -1956,6 +1964,9 @@ void main(){
       .finally(() => {
         northSlot.preparing = null;
       });
+  }
+  function locked(door) {
+    return door.barn && !estate.pens[door.barn.pen].level;
   }
   function updateProximity(t, vx, vz) {
     if (!paddocks && active === farm && p.z < -1) growFarm();
@@ -1975,7 +1986,7 @@ void main(){
         door &&
         (door.axis === 'x' ? vx : vz) * door.sign > 0.1 &&
         Math.hypot(p.x + vx * 0.55 - door.x, p.z + vz * 0.55 - door.z) < door.preload;
-      if (door && (ahead || distance <= door.preload + 0.65)) {
+      if (door && !locked(door) && (ahead || distance <= door.preload + 0.65)) {
         slot.expires = t + cacheSeconds;
         if (!slot.near && (ahead || distance < door.preload)) {
           slot.near = true;
@@ -2016,6 +2027,7 @@ void main(){
   }
   async function travel(door) {
     if (market.isOpen() || crossing || hero.userData.busy() || fishing.active) return;
+    if (locked(door)) return door.barn.manage();
     crossing = true;
     hush();
     // Clear the old picking target but keep the held movement keys and touch drag.
@@ -2055,6 +2067,7 @@ void main(){
       resize();
       refreshTime();
       previous.leave?.();
+      active.enter?.();
       // Block repeat actions only until the first new view. Movement resumes immediately.
       await nextFrame();
     } catch (error) {
@@ -2125,7 +2138,7 @@ void main(){
     hover();
     const label = door?.label ?? near?.label ?? action;
     if ($('verb').textContent !== label) $('verb').textContent = label;
-    const passingNow = door && running && passing(door, x, z);
+    const passingNow = door && !locked(door) && running && passing(door, x, z);
     if (!passingNow || blockedDoor !== door) blockedDoor = null;
     if (passingNow && !blockedDoor) travel(door);
     // Stagger the two expensive offscreen passes during movement.
