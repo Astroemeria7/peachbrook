@@ -471,7 +471,11 @@ async function begin() {
     indicator.scale.set(0.3, 0.079, 0.05);
     indicator.position.set(x, 0.5, -1.74);
     scene.add(indicator);
-    equipment.push({ id, machine, parcel, indicator });
+    const trim = new T.Mesh(cube, new T.MeshStandardMaterial({ roughness: 0.4, metalness: 0.18 }));
+    trim.scale.set(1.12, 0.089, 0.055);
+    trim.position.set(x, 0.604, -1.732);
+    machine.add(trim);
+    equipment.push({ id, machine, parcel, indicator, trim });
     solids.push([x, -2.34, 0.865, 0.56]);
     yardObjects.push({
       box: [x, -2.29, 1.67, 1.12, 1.9],
@@ -483,9 +487,11 @@ async function begin() {
     });
   }
   function syncEquipment() {
-    for (const { id, machine, parcel, indicator } of equipment) {
+    for (const { id, machine, parcel, indicator, trim } of equipment) {
       const job = works[id];
       machine.visible = !!job;
+      trim.visible = job?.level > 1;
+      if (trim.visible) trim.material.color.setHex(PeachMarket.tints[job.level]);
       parcel.visible = !job;
       indicator.visible = !!job?.output;
       if (indicator.visible) indicator.material.color.setHex(job.end <= nowMinute() ? 0x81ffbb : 0xffa535);
@@ -846,8 +852,7 @@ async function begin() {
       if (Number.isSafeInteger(s.ore?.total) && s.ore.total > 0) ore.total = s.ore.total;
       if (Number.isSafeInteger(s.ore?.first) && s.ore.first > 0 && s.ore.first <= day)
         ore.first = s.ore.first;
-      if (Number.isSafeInteger(s.tools?.canDay) && s.tools.canDay > 0 && s.tools.canDay <= day)
-        tools = { canDay: s.tools.canDay, wide: s.tools.wide !== false };
+      tools = PeachMarket.restoreTools(s.tools, day);
       works = PeachMarket.restoreWorks(s.works, nowMinute());
       restorePlants(s);
     }
@@ -1385,13 +1390,13 @@ void main(){
   );
   ring.rotation.x = -Math.PI / 2;
   scene.add(ring);
-  const previewRings = [-1, 1].map((side) => {
+  const previewRings = Array.from({ length: 8 }, () => {
     const edge = ring.clone();
     edge.material = ring.material.clone();
     edge.material.color.setHex(0x68ffff);
     edge.visible = false;
     scene.add(edge);
-    return { edge, side };
+    return { edge };
   });
   const fishing = PeachFishing.create({
     T,
@@ -1443,19 +1448,28 @@ void main(){
       const site = i === 4 || i === 5 ? scenes.quarry : scenes.mine;
       if (active !== site.cached || hero.userData.busy()) return;
       if (!mining.available(i)) return say('矿脉已空');
-      hero.userData.perform('mine', position, () => {
-        if (!mining.available(i)) return;
-        const key = PeachMarket.veins[i];
-        if (!Number.isSafeInteger(bag[key] + 1)) return say('背包已满');
-        const nextBag = { ...bag, [key]: bag[key] + 1 },
-          nextOre = { mask: ore.mask | (1 << i), first: ore.first || day, total: ore.total + 1 };
-        if (!persist({ coins, bag: nextBag, ore: nextOre, tools, deliveries }))
-          return say('未能存档，开采已取消');
-        bag = nextBag;
-        ore = nextOre;
-        say(PeachMarket.metals[key].name + ' +1');
-        invalidateLighting();
-      });
+      hero.userData.perform(
+        'mine',
+        position,
+        () => {
+          if (!mining.available(i)) return;
+          const key = PeachMarket.veins[i];
+          const every = PeachMarket.pickInterval(tools.pick);
+          const amount = every && (ore.total + 1) % every === 0 ? 2 : 1;
+          if (!Number.isSafeInteger(ore.total + 1) || !Number.isSafeInteger(bag[key] + amount))
+            return say('背包已满');
+          const nextBag = { ...bag, [key]: bag[key] + amount },
+            nextOre = { mask: ore.mask | (1 << i), first: ore.first || day, total: ore.total + 1 };
+          if (!persist({ coins, bag: nextBag, ore: nextOre, tools, deliveries }))
+            return say('未能存档，开采已取消');
+          bag = nextBag;
+          ore = nextOre;
+          say(PeachMarket.metals[key].name + ' +' + amount);
+          invalidateLighting();
+        },
+        undefined,
+        tools.pick,
+      );
     },
   };
   const market = PeachMarket.create({
@@ -1549,11 +1563,34 @@ void main(){
     if (door) return travel(door);
     if (near) use(near);
   }
-  // Keep the cursor preview and the watering action on the same row.
-  function sidePlot(q, step) {
-    if (!tools.wide || !q.open || q.state !== 1) return null;
-    const other = rows[q.row][q.col + step];
-    return other?.open && other.lot === q.lot && other.state === 1 ? other : null;
+  // Share the exact selection between preview and use. Prioritize the aimed tile,
+  // then the nearest neighbours when there are fewer seeds than open spaces.
+  const preview = [];
+  const offsets = [];
+  for (let z = -2; z <= 2; z++)
+    for (let x = -2; x <= 2; x++) {
+      if (!x && !z) continue;
+      const tier = Math.max(Math.abs(x), Math.abs(z)) === 2 ? 4 : !z ? 1 : !x ? 2 : 3;
+      offsets.push({ x, z, tier });
+    }
+  offsets.sort((a, b) => a.tier - b.tier || a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z);
+  function toolLevel(stage) {
+    if (stage === 0) return tools.hoe ?? 0;
+    if (stage === 1) return tools.can ?? (tools.canDay ? 1 : 0);
+    return 0;
+  }
+  function selectTiles(q, result) {
+    result.length = 0;
+    if (!q.open || (q.state === 0 && !haveSeed())) return;
+    result.push(q);
+    const level = toolLevel(q.state);
+    if (!level || (q.state === 0 ? tools.hoeSingle : !tools.wide)) return;
+    const limit = q.state === 0 ? bag[seed + 'Seed'] : 9;
+    for (const { x, z, tier } of offsets) {
+      if (tier > level || result.length >= limit) break;
+      const other = rows[q.row + z]?.[q.col + x];
+      if (other?.open && other.lot === q.lot && other.state === q.state) result.push(other);
+    }
   }
   function tend(q) {
     if (!q) return;
@@ -1571,14 +1608,9 @@ void main(){
     const rank = stage === 3 ? PeachCrops.rank(q, day) : 0;
     const item = stage === 0 ? id + 'Seed' : PeachCrops.item(id, rank);
     if (stage === 3 && !Number.isSafeInteger(bag[item] + 1)) return say('背包已满');
-    const targets = [q];
-    if (stage === 1 && tools.wide) {
-      for (const side of [-1, 1]) {
-        const other = sidePlot(q, side);
-        if (other) targets.push(other);
-      }
-    }
-    const streams = targets.map((o) => o.m.position.x - q.m.position.x);
+    const targets = [];
+    selectTiles(q, targets);
+    const streams = targets.map((o) => [o.m.position.x - q.m.position.x, o.m.position.z - q.m.position.z]);
     const before = targets.map(({ state, crop, days, cuts, missed, ripe }) => ({
       state,
       crop,
@@ -1600,9 +1632,9 @@ void main(){
         (more ? ' · 下茬 ' + c.again + ' 天' : c.again ? ' · 末茬' : '');
       Object.assign(q, more ? PeachCrops.plant(id, q.cuts + 1) : PeachCrops.plant());
     } else if (stage === 0) {
-      bag[item]--;
-      Object.assign(q, PeachCrops.plant(id));
-      result = c.name + ' · 已播种';
+      bag[item] -= targets.length;
+      for (const plot of targets) Object.assign(plot, PeachCrops.plant(id));
+      result = c.name + ' · 已播种' + (targets.length > 1 ? ' ×' + targets.length : '');
     } else {
       for (const plot of targets) plot.state = 2;
       result =
@@ -1615,7 +1647,7 @@ void main(){
       targets.forEach((plot, i) => Object.assign(plot, before[i]));
       return say('未能存档，操作已取消');
     }
-    hero.userData.perform(stage, q.m.position, updatePlants, streams, !!tools.canDay, id);
+    hero.userData.perform(stage, q.m.position, updatePlants, streams, toolLevel(stage), id);
     if (stage === 3) setTimeout(() => say(result), 520);
     else say(result);
     refreshTime();
@@ -1778,10 +1810,16 @@ void main(){
     }
     const plot = active === farm && (obj ?? near)?.m ? (obj ?? near) : null;
     ring.visible = !!plot && !hero.userData.busy();
-    for (const { edge, side } of previewRings) {
-      const extra = ring.visible && (!obj || ok) && sidePlot(plot, side);
+    if (ring.visible && (!obj || ok)) selectTiles(plot, preview);
+    else preview.length = 0;
+    for (let i = 0; i < previewRings.length; i++) {
+      const { edge } = previewRings[i],
+        extra = preview[i + 1];
       edge.visible = !!extra;
-      if (extra) edge.position.set(extra.m.position.x, 0.041, extra.m.position.z);
+      if (extra) {
+        edge.material.color.setHex(plot.state === 0 ? 0xffd75c : 0x68ffff);
+        edge.position.set(extra.m.position.x, 0.041, extra.m.position.z);
+      }
     }
     if (plot) {
       ring.material.color.setHex(obj && !ok ? 0xff7568 : 0xffffef);

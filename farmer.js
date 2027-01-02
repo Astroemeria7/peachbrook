@@ -193,17 +193,20 @@ function createFarmer(T, scene, aura) {
   mesh(can, new T.TorusGeometry(0.135, 0.019, 7, 20), 0x80bbb1, 0, 0.042, 0, 1, 1, 1);
   const spout = tube(can, 0x4f9894, 0, -0.066, 0.252, 0.041, 0.33);
   spout.rotation.x = 1.11;
-  const copperFinish = new T.MeshStandardMaterial({ color: 0xe87939, roughness: 0.42, metalness: 0.18 });
+  const finishes = PeachMarket.tints.map(
+    (color) => new T.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.18 }),
+  );
   const nozzle = group(can, 0, 0.018, 0.403);
   tube(nozzle, 0xdcb775, 0, 0, 0, 0.075, 0.071).rotation.x = 1.11;
   tube(hoe, 0xb27742, 0, 0, 0.275, 0.029, 1.05).rotation.x = Math.PI / 2;
-  box(hoe, iron, 0, -0.078, 0.755, 0.258, 0.224, 0.044);
+  const blade = box(hoe, iron, 0, -0.078, 0.755, 0.258, 0.224, 0.044);
   box(hoe, 0xc7d5d1, 0, -0.189, 0.755, 0.259, 0.027, 0.045);
-  const pickaxe = group(body);
+  const pickaxe = group(body),
+    pickArms = [];
   tube(pickaxe, 0x9e542d, 0, 0, 0.29, 0.034, 0.98).rotation.x = Math.PI / 2;
-  box(pickaxe, iron, 0, 0, 0.747, 0.111, 0.3, 0.11);
+  const headMetal = box(pickaxe, iron, 0, 0, 0.747, 0.111, 0.3, 0.11);
   for (const d of [-1, 1]) {
-    box(pickaxe, 0x8496ab, 0, 0.194 * d, 0.698, 0.084, 0.187, 0.091, d * -0.54);
+    pickArms.push(box(pickaxe, 0x8496ab, 0, 0.194 * d, 0.698, 0.084, 0.187, 0.091, d * -0.54));
     mesh(pickaxe, new T.ConeGeometry(0.057, 0.194, 6), 0xd2e3ee, 0, 0.316 * d, 0.608, 1, 1, 1).rotation.x =
       d === 1 ? -0.82 : Math.PI + 0.82;
   }
@@ -272,19 +275,33 @@ function createFarmer(T, scene, aura) {
     fill.intensity = [0.61, 0.76, 0.87][m];
   };
   root.userData.busy = () => !!action;
-  root.userData.perform = (type, target, apply, streams = [0], copper = false, harvest = 'turnip') => {
+  root.userData.perform = (type, target, apply, streams = [[0, 0]], level = 0, harvest = 'turnip') => {
     if (type === 3) for (const [id, model] of Object.entries(produce)) model.visible = id === harvest;
+    if (type === 0) blade.material = level ? finishes[level] : mats.get(iron);
+    if (type === 'mine') {
+      headMetal.material = level ? finishes[level] : mats.get(iron);
+      for (const arm of pickArms) arm.material = level ? finishes[level] : mats.get(0x8496ab);
+    }
     if (type === 1) {
-      tank.material = copper ? copperFinish : mats.get(0x368590);
-      lip.material = copper ? mats.get(brass) : mats.get(0x9dd5ce);
-      spout.material = copper ? copperFinish : mats.get(0x4f9894);
+      tank.material = level ? finishes[level] : mats.get(0x368590);
+      lip.material = level ? mats.get(brass) : mats.get(0x9dd5ce);
+      spout.material = level ? finishes[level] : mats.get(0x4f9894);
     }
     const dx = target.x - root.position.x,
       dz = target.z - root.position.z;
     action = {
       type,
       time: 0,
-      duration: type === 'feed' || type === 'pet' ? 0.83 : type === 1 ? 1.27 : type === 0 ? 1.16 : 1.06,
+      duration:
+        level === 4 && (type === 0 || type === 1)
+          ? 0.84
+          : type === 'feed' || type === 'pet'
+            ? 0.83
+            : type === 1
+              ? 1.27
+              : type === 0
+                ? 1.16
+                : 1.06,
       dist: Math.hypot(dx, dz),
       angle: Math.atan2(dx, dz),
       apply,
@@ -391,10 +408,12 @@ function createFarmer(T, scene, aura) {
     for (let i = 0; i < motes.length; i++) {
       let m = motes[i];
       m.visible = false;
-      // Convert each bed's world-X offset to the farmer's rotating frame.
-      const dx = pour ? A.streams[i % A.streams.length] : 0;
-      const side = dx * cos(yaw),
-        ahead = dx * sin(yaw);
+      // Rotate the world-space offsets for each tile into the farmer's local frame.
+      const tile = pour || (dig && !mining) ? A.streams[i % A.streams.length] : null;
+      const dx = tile?.[0] ?? 0,
+        dz = tile?.[1] ?? 0;
+      const side = dx * cos(yaw) - dz * sin(yaw),
+        ahead = dx * sin(yaw) + dz * cos(yaw);
       if (i < 22 && pour) {
         const u = (q - 0.295 - i * 0.0185) / 0.218;
         if (u < 0 || u > 1) continue;

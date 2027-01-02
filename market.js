@@ -175,47 +175,142 @@ const PeachMarket = (() => {
     }
   }
   const minute = (w) => (w.day - 1) * 1440 + Math.floor(w.minutes);
+  // Level one is the original copper can or installed machine. Older saves omit level.
+  const handTools = { can: '水壶', hoe: '锄头', pick: '矿镐' };
+  const finishes = ['普通', '铜', '银', '金', '紫晶'];
+  const ranges = ['单格', '横排 3 格', '十字 5 格', '方形 3 × 3', '整块田 · 快速'];
+  const upgrades = {
+    can: [
+      null, // The first copper can retains its original optional copper supplement.
+      [160, { silverOre: 3, tin: 2 }],
+      [290, { goldOre: 3, silverOre: 3 }],
+      [480, { amethyst: 3, goldOre: 4 }],
+    ],
+    hoe: [
+      [85, { copper: 2, iron: 1 }],
+      [145, { silverOre: 3, iron: 2 }],
+      [250, { goldOre: 2, silverOre: 3 }],
+      [420, { amethyst: 3, goldOre: 3 }],
+    ],
+    pick: [
+      [110, { copper: 2, iron: 2 }],
+      [205, { silverOre: 4, iron: 2 }],
+      [350, { goldOre: 4, silverOre: 3 }],
+      [570, { amethyst: 4, goldOre: 4 }],
+    ],
+    cellar: [
+      [stations.cellar.fee, stations.cellar.need],
+      [185, { silverOre: 4, copper: 2 }],
+      [315, { goldOre: 3, silverOre: 4 }],
+      [510, { amethyst: 4, goldOre: 3 }],
+    ],
+    press: [
+      [stations.press.fee, stations.press.need],
+      [140, { silverOre: 3, tin: 2 }],
+      [245, { goldOre: 3, silverOre: 2 }],
+      [405, { amethyst: 3, goldOre: 3 }],
+    ],
+    stove: [
+      [stations.stove.fee, stations.stove.need],
+      [115, { silverOre: 2, iron: 2 }],
+      [215, { goldOre: 2, silverOre: 2 }],
+      [355, { amethyst: 2, goldOre: 3 }],
+    ],
+  };
+  function levelOf(w, id) {
+    if (Object.hasOwn(stations, id)) {
+      const job = w.works[id];
+      return job ? (job.level ?? 1) : 0;
+    }
+    return w.tools[id] ?? (id === 'can' && w.tools.canDay ? 1 : 0);
+  }
+  function restoreTools(data, day) {
+    const canDay =
+      Number.isSafeInteger(data?.canDay) && data.canDay > 0 && data.canDay <= day ? data.canDay : 0;
+    const tools = { canDay, wide: !!canDay && data.wide !== false };
+    for (const id of Object.keys(handTools)) {
+      const level = data?.[id];
+      if (id === 'can' && !canDay) continue;
+      if (Number.isInteger(level) && level > 0 && level <= upgrades[id].length) tools[id] = level;
+    }
+    if (tools.hoe && data.hoeSingle === true) tools.hoeSingle = true;
+    return tools;
+  }
+  const pickInterval = (level) => (level ? 6 - level : 0);
+  function specs(id, level) {
+    return { capacity: 6 + 3 * level, duration: (stations[id].duration * (6 - level)) / 5 };
+  }
+  function upgrade(w, id, from) {
+    if (!Object.hasOwn(upgrades, id) || !Number.isInteger(from) || from !== levelOf(w, id)) return null;
+    const plan = upgrades[id][from];
+    if (!plan) return null;
+    const [fee, need] = plan;
+    if (w.coins < fee) return null;
+    const bag = { ...w.bag };
+    for (const [key, n] of Object.entries(need)) {
+      if (!(bag[key] >= n)) return null;
+      bag[key] -= n;
+    }
+    const next = { ...w, bag, coins: w.coins - fee };
+    if (Object.hasOwn(handTools, id)) next.tools = { ...w.tools, [id]: from + 1 };
+    else next.works = { ...w.works, [id]: { ...w.works[id], ...(from ? { level: from + 1 } : {}) } };
+    return next;
+  }
+  function craft(w, id) {
+    return Object.hasOwn(stations, id) ? upgrade(w, id, 0) : null;
+  }
+  function idle(job) {
+    return job.level ? { level: job.level } : {};
+  }
   function restoreWorks(data, now) {
     const result = {};
-    for (const [id, s] of Object.entries(stations)) {
+    for (const id of Object.keys(stations)) {
       const job = data?.[id];
       if (!job || typeof job !== 'object' || Array.isArray(job)) continue;
-      result[id] = {};
+      const level =
+        Number.isInteger(job.level) && job.level > 1 && job.level <= upgrades[id].length ? job.level : 1;
+      const installed = (result[id] = level > 1 ? { level } : {});
+      // Keep the original batch speed, even if the machine was upgraded while busy.
+      const batch = Number.isInteger(job.batch) && job.batch > 0 && job.batch <= level ? job.batch : 1;
+      const { capacity, duration } = specs(id, batch);
       if (
         typeof job.output === 'string' &&
         recipes[job.output]?.station === id &&
         Number.isSafeInteger(job.count) &&
         job.count >= 1 &&
-        job.count <= 9 &&
+        job.count <= capacity &&
         Number.isSafeInteger(job.end) &&
         job.end >= 0 &&
-        job.end <= now + s.duration
-      ) {
-        result[id] = { output: job.output, count: job.count, end: job.end };
-      }
+        job.end <= now + duration
+      )
+        Object.assign(
+          installed,
+          { output: job.output, count: job.count, end: job.end },
+          batch > 1 ? { batch } : {},
+        );
     }
     return result;
-  }
-  function craft(w, id) {
-    if (!Object.hasOwn(stations, id) || w.works[id]) return null;
-    const { fee, need } = stations[id],
-      bag = { ...w.bag };
-    if (w.coins < fee) return null;
-    for (const [key, n] of Object.entries(need)) {
-      if (!(bag[key] >= n)) return null;
-      bag[key] -= n;
-    }
-    return { ...w, bag, coins: w.coins - fee, works: { ...w.works, [id]: {} } };
   }
   function processBatch(w, id, output, count) {
     if (!Object.hasOwn(stations, id) || !w.works[id] || w.works[id].output || recipes[output]?.station !== id)
       return null;
     const { input } = recipes[output];
-    if (!Number.isInteger(count) || count < 1 || count > 9 || !(w.bag[input] >= count)) return null;
+    const level = levelOf(w, id),
+      { duration, capacity } = specs(id, level);
+    if (!Number.isInteger(count) || count < 1 || count > capacity || !(w.bag[input] >= count)) return null;
     return {
       ...w,
       bag: { ...w.bag, [input]: w.bag[input] - count },
-      works: { ...w.works, [id]: { output, count, end: minute(w) + stations[id].duration } },
+      works: {
+        ...w.works,
+        [id]: {
+          ...idle(w.works[id]),
+          ...(level > 1 ? { batch: level } : {}),
+          output,
+          count,
+          end: minute(w) + duration,
+        },
+      },
     };
   }
   function collectBatch(w, id) {
@@ -223,7 +318,7 @@ const PeachMarket = (() => {
     if (!job?.output || minute(w) < job.end) return null;
     const total = w.bag[job.output] + job.count;
     if (!Number.isSafeInteger(total)) return null;
-    return { ...w, bag: { ...w.bag, [job.output]: total }, works: { ...w.works, [id]: {} } };
+    return { ...w, bag: { ...w.bag, [job.output]: total }, works: { ...w.works, [id]: idle(job) } };
   }
   function ship(w, cart) {
     if (!cart.size) return null;
@@ -406,7 +501,7 @@ const PeachMarket = (() => {
       ...wallet,
       coins: wallet.coins - q.cost,
       bag: { ...wallet.bag, copper: wallet.bag.copper - q.used },
-      tools: { canDay: wallet.day, wide: true },
+      tools: { ...wallet.tools, canDay: wallet.day, wide: true },
     };
   }
   // Small hand-drawn shop signs and inventory illustrations, no external requests.
@@ -528,6 +623,10 @@ const PeachMarket = (() => {
             tint +
             '"/><path d="M9 8Q12 6 9 3M18 7Q15 4 19 1M12 15L16 13M19 16L22 15" fill="none" stroke-width="2"/>';
   }
+  drawings.hoe =
+    '<path fill="#b8723a" d="M3 27L22 5L25 8L7 30Z"/><path fill="#76919a" d="M16 6L23 3L30 13L22 20L18 16L21 12Z"/><path fill="#d0e5ed" d="M20 18L28 11L30 14L22 21Z"/>';
+  drawings.pick =
+    '<path fill="#b8723a" d="M2 27L23 4L27 8L6 30Z"/><path fill="#76919a" d="M5 3Q29 2 29 27L21 15L16 11Z"/><path fill="#ebbc65" d="M14 10L20 5L26 11L20 17Z"/>';
   drawings.cellar =
     '<path fill="#bd7542" d="M6 5Q16 1 26 5Q31 16 26 28Q16 31 6 28Q1 16 6 5Z"/><path fill="#634535" d="M5 8H27V11H5ZM5 21H27V24H5Z"/><circle cx="16" cy="17" r="4" fill="#ffda79"/>';
   drawings.press =
@@ -781,27 +880,77 @@ const PeachMarket = (() => {
             '</span>',
         )
         .join('');
+    function effect(id, level) {
+      if (id === 'pick') return level ? '每采 ' + pickInterval(level) + ' 次 · 同矿 +1' : '每次 1 块';
+      if (Object.hasOwn(handTools, id)) return ranges[level] + (id === 'can' ? '浇水' : '播种');
+      if (!level) return '未安装';
+      const { capacity, duration } = specs(id, level);
+      return capacity + ' 份 · ' + duration + ' 分钟';
+    }
     function showForge() {
-      const w = wallet();
-      const keys = ['can', ...Object.keys(stations)];
-      chooseTab(['水壶', '酒桶', '罐头机', '炉灶'], keys.indexOf(device), (i) => (device = keys[i]));
-      if (device === 'can') return showTool(true);
-      const id = device,
-        s = stations[id],
-        owned = !!w.works[id];
-      stock.append(node('div', 'schematic', icon(id) + '<b>' + s.name + '</b>'));
-      if (owned) {
-        stock.append(node('div', 'muted', '已安装'));
+      const w = wallet(),
+        id = device,
+        keys = Object.keys(upgrades);
+      const title = (k) => handTools[k] ?? stations[k].name;
+      chooseTab(
+        keys.map((k) => icon(k) + '<span>' + title(k) + '</span>'),
+        keys.indexOf(id),
+        (i) => (device = keys[i]),
+      );
+      const level = levelOf(w, id);
+      const supplement = id === 'can' && !level ? canQuote(w) : null;
+      const plan = supplement ? [supplement.cost, { copper: 3 }] : upgrades[id][level];
+      const target = plan ? level + 1 : level;
+      const stage = (n) => (n === 0 && stations[id] ? '未安装' : finishes[n]);
+      const from = level ? effect(id, level) : stations[id] ? '' : effect(id, 0);
+      const header = node(
+        'div',
+        'forgeTitle',
+        '<b>' +
+          stage(level) +
+          '</b>' +
+          (plan ? '<span>→</span><b data-tier="' + target + '">' + stage(target) + '</b>' : ''),
+      );
+      stock.append(
+        header,
+        node(
+          'div',
+          'forgeEffect',
+          (plan && from ? '<small>' + from + '</small><span>→</span>' : '') +
+            '<strong>' +
+            effect(id, target) +
+            '</strong>',
+        ),
+      );
+      if (!plan) {
+        receipt.textContent = '已满级';
         return;
       }
-      stock.append(node('div', 'metals', requirements(s, w)));
+      const [fee, need] = plan;
+      stock.append(node('div', 'metals', requirements({ need }, w)));
+      const apply = (state) => (supplement ? forgeCan(state, fee) : upgrade(state, id, level));
       const make = actionBtn(
-        '打造　' + s.fee + ' G',
-        () => submit(craft(wallet(), id), s.name + '已安装'),
-        !craft(w, id),
+        (supplement
+          ? (supplement.missing ? '补料并打造' : '确认打造') + ' · '
+          : level
+            ? '升级　'
+            : '打造　') +
+          fee +
+          ' G',
+        () => {
+          if (device !== id || mode !== 'workshop') return;
+          const next = apply(wallet());
+          if (!next) return;
+          submit(next, finishes[target] + title(id) + (next.works[id]?.output ? ' · 下批生效' : ' · 已完成'));
+        },
+        !apply(w),
       );
-      make.dataset.craft = id;
+      make.dataset[level ? 'upgrade' : 'craft'] = id;
       stock.append(make);
+      if (supplement?.missing) receipt.textContent = '含补料 ' + supplement.missing * 20 + ' G';
+      if (w.coins < fee)
+        receipt.textContent += (receipt.textContent ? ' · ' : '') + '还差 ' + (fee - w.coins) + ' G';
+      else if (w.works[id]?.output) receipt.textContent = '下批生效';
     }
     function showStation() {
       const id = stationId,
@@ -827,7 +976,11 @@ const PeachMarket = (() => {
         );
         if (remaining > 0) {
           stock.append(
-            node('div', 'meter', '<i style="width:' + 100 * (1 - remaining / s.duration) + '%"></i>'),
+            node(
+              'div',
+              'meter',
+              '<i style="width:' + 100 * (1 - remaining / specs(id, job.batch ?? 1).duration) + '%"></i>',
+            ),
           );
           receipt.textContent = '剩余 ' + remaining + ' 分钟';
         } else {
@@ -884,11 +1037,11 @@ const PeachMarket = (() => {
       selectBatch(available[0]);
     }
     function selectBatch(key) {
-      const s = stations[stationId];
+      const s = specs(stationId, levelOf(wallet(), stationId));
       chosen = key;
       for (const row of stock.children) row.setAttribute('aria-pressed', String(row.dataset.recipe === key));
       $('basket').hidden = false;
-      receipt.textContent = s.duration + ' 分钟 / 批';
+      receipt.textContent = s.capacity + ' 份 / 批 · ' + s.duration + ' 分钟';
       amount(1);
     }
     function close() {
@@ -910,7 +1063,10 @@ const PeachMarket = (() => {
     }
     function amount(n) {
       if (mode === 'station') {
-        const max = Math.min(9, wallet().bag[recipes[chosen].input]);
+        const max = Math.min(
+          specs(stationId, levelOf(wallet(), stationId)).capacity,
+          wallet().bag[recipes[chosen].input],
+        );
         quantity = Math.max(1, Math.min(n, max));
         $('quantity').textContent = quantity;
         $('less').disabled = quantity <= 1;
@@ -1358,7 +1514,7 @@ const PeachMarket = (() => {
       receipt.textContent = '6 时出门 · 18 时回棚';
     }
     function showMine() {
-      const { ore, bag } = wallet();
+      const { ore, bag, tools } = wallet();
       const found = veins.filter((_, i) => ore.mask & (1 << i)).length;
       stock.append(
         node(
@@ -1367,14 +1523,30 @@ const PeachMarket = (() => {
           '<b>青灯山</b><span>今日 ' + found + '/' + veins.length + '　累计 ' + ore.total + '</span>',
         ),
       );
+      const grid = node('div', 'oreGrid');
       for (const [id, m] of Object.entries(metals))
-        stock.append(
+        grid.append(
           node('div', 'telemetry', icon(id) + '<span>' + m.name + '</span><b>× ' + bag[id] + '</b>'),
         );
-      showTool(false);
+      stock.append(grid);
+      const interval = pickInterval(tools.pick);
+      if (interval)
+        stock.append(
+          node(
+            'div',
+            'telemetry',
+            icon('pick') +
+              '<span>' +
+              finishes[tools.pick] +
+              '矿镐</span><b>再采 ' +
+              (interval - (ore.total % interval)) +
+              ' 次 +1</b>',
+          ),
+        );
+      showWateringMode();
       receipt.textContent = '午夜更新';
     }
-    function showTool(atForge) {
+    function showWateringMode() {
       const current = wallet(),
         q = canQuote(current);
       const card = document.createElement('section');
@@ -1384,53 +1556,31 @@ const PeachMarket = (() => {
       const note = document.createElement('p');
       row.innerHTML =
         icon('can') +
-        '<span>铜水壶<small>' +
+        '<span>' +
+        (q ? '铜' : finishes[levelOf(current, 'can')]) +
+        '水壶<small>' +
         (q ? '单格 / 三格' : stamp(current.tools.canDay) + '制成') +
         '</small></span><strong>' +
-        (q ? '待打造' : current.tools.wide ? '三格' : '单格') +
+        (q ? '待打造' : current.tools.wide ? ranges[levelOf(current, 'can')] : '单格') +
         '</strong>';
       card.append(row, note);
       stock.append(card);
       if (!q) {
-        if (atForge) return;
         const toggle = document.createElement('button');
-        toggle.textContent = current.tools.wide ? '切换为单格' : '切换为三格';
+        toggle.textContent = current.tools.wide ? '切换为单格' : '切换为' + ranges[levelOf(current, 'can')];
         toggle.onclick = () => {
-          if (!dialog.open || !['workshop', 'minebook'].includes(mode) || wallet().tools !== current.tools)
-            return;
+          if (!dialog.open || mode !== 'minebook' || wallet().tools !== current.tools) return;
           if (!commit({ ...wallet(), tools: { ...current.tools, wide: !current.tools.wide } })) {
             receipt.textContent = '未能存档，模式未变';
             return;
           }
           draw();
-          receipt.textContent = wallet().tools.wide ? '已开启三格浇水' : '已开启单格浇水';
+          receipt.textContent = wallet().tools.wide ? '已开启范围浇水' : '已开启单格浇水';
         };
         card.append(toggle);
         return;
       }
-      if (!atForge) {
-        note.textContent = '铁匠铺 · 180 G + 铜矿 × 3';
-        return;
-      }
-      note.textContent =
-        '工钱 180 G · 自备铜矿 ' + q.used + ' 块' + (q.missing ? ' · 补料 ' + q.missing * 20 + ' G' : '');
-      const confirm = document.createElement('button');
-      confirm.disabled = current.coins < q.cost;
-      confirm.textContent = (q.missing ? '补料并打造' : '确认打造') + ' · ' + q.cost + ' G';
-      if (confirm.disabled) receipt.textContent = '还差 ' + (q.cost - current.coins) + ' G';
-      confirm.onclick = () => {
-        if (!dialog.open || mode !== 'workshop' || confirm.disabled) return;
-        const next = forgeCan(wallet(), q.cost);
-        if (!next) return;
-        if (!commit(next)) {
-          receipt.textContent = '未能存档，未扣金币和铜矿';
-          return;
-        }
-        confirm.disabled = true;
-        draw();
-        receipt.textContent = '铜水壶已装备 · 三格浇水';
-      };
-      card.append(confirm);
+      note.textContent = '铁匠铺 · 180 G + 铜矿 × 3';
     }
     function showFish() {
       const { fish } = wallet();
@@ -1676,9 +1826,31 @@ const PeachMarket = (() => {
         mode === 'buy'
           ? store.stock.filter((id) => !goods[id].crop || canSow(goods[id].crop, today))
           : (picking ? seeds : ids).filter((id) => bag[id] > 0);
-      if (picking) $('clerk').textContent = stamp(today);
+      if (picking) {
+        $('clerk').textContent = stamp(today);
+        const { tools } = wallet();
+        if (tools.hoe) {
+          const btn = actionBtn(
+            icon('hoe') +
+              '<span>' +
+              finishes[tools.hoe] +
+              '锄头</span><strong>' +
+              (tools.hoeSingle ? '单格' : ranges[tools.hoe]) +
+              ' ⇄</strong>',
+            () => {
+              const w = wallet();
+              if (mode !== 'seeds' || tools !== w.tools) return;
+              submit({ ...w, tools: { ...tools, hoeSingle: !tools.hoeSingle } }, '');
+            },
+            false,
+            'goods',
+          );
+          btn.dataset.range = 'hoe';
+          stock.append(btn);
+        }
+      }
       if (!list.length) {
-        stock.textContent = picking ? '暂无种子' : '背包空空';
+        stock.append(node('div', 'muted', picking ? '暂无种子' : '背包空空'));
         return;
       }
       for (const id of list) {
@@ -1837,7 +2009,10 @@ const PeachMarket = (() => {
         screen = 0;
         $('storeName').textContent = '农舍电脑';
       }
-      if (initialPage === 'station') $('storeName').textContent = stations[stationId].name;
+      if (initialPage === 'station') {
+        const level = levelOf(wallet(), stationId);
+        $('storeName').textContent = (level > 1 ? finishes[level] : '') + stations[stationId].name;
+      }
       if (initialPage === 'workshop') {
         device = 'can';
         dialog.dataset.kind = 'smithy';
@@ -1894,7 +2069,7 @@ const PeachMarket = (() => {
       if (mode === 'station') {
         submit(
           processBatch(wallet(), stationId, chosen, quantity),
-          '加工中 · ' + stations[stationId].duration + ' 分钟',
+          '加工中 · ' + specs(stationId, levelOf(wallet(), stationId)).duration + ' 分钟',
         );
         return;
       }
@@ -1975,6 +2150,12 @@ const PeachMarket = (() => {
     veinIndex,
     floors: strata.length,
     stations,
+    tints: [0, 0xe87939, 0xc9e6ff, 0xffc33a, 0xc574ff],
+    restoreTools,
+    levelOf,
+    pickInterval,
+    specs,
+    upgrade,
     recipes,
     craft,
     restoreWorks,

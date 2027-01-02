@@ -1283,3 +1283,84 @@ body:has(#market[open]) :is(footer, header, #msg, #hover) {
   align-items: baseline;
   gap: 14px;
 }
+
+/* One selected tool, one price and only the materials for its next tier. */
+#market[data-page='workshop'] .plotsMenu button {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  padding: 8px 1px 10px;
+  white-space: nowrap;
+}
+#market[data-page='workshop'] .plotsMenu svg {
+  width: 30px;
+  height: 30px;
+}
+#market .forgeTitle,
+#market .forgeEffect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  text-align: center;
+}
+#market .forgeTitle {
+  font-size: 20px;
+  margin-top: 21px;
+}
+#market .forgeTitle [data-tier='1'] {
+  color: #a6532a;
+}
+#market .forgeTitle [data-tier='2'] {
+  color: #426784;
+}
+#market .forgeTitle [data-tier='3'] {
+  color: #996400;
+}
+#market .forgeTitle [data-tier='4'] {
+  color: #794293;
+}
+#market .forgeEffect {
+  font-size: 15px;
+  margin: 6px 0 20px;
+}
+#market .forgeEffect small,
+#market .forgeTitle span,
+#market .forgeEffect span {
+  font-size: 14px;
+  color: #80694f;
+}
+#market[data-page='workshop'] .metals {
+  flex-wrap: wrap;
+}
+@media (max-width: 470px) {
+  #market[data-page='workshop'] .plotsMenu button {
+    font-size: 12px;
+  }
+  #market[data-page='workshop'] .plotsMenu svg {
+    width: 25px;
+    height: 25px;
+  }
+  #market .forgeEffect {
+    font-size: 13px;
+    gap: 6px;
+  }
+  #market .forgeEffect small {
+    font-size: 12px;
+  }
+}
+
+#market .oreGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+#market .oreGrid .telemetry {
+  font-size: 14px;
+  padding: 6px 1px;
+  gap: 5px;
+}
+#market .oreGrid svg {
+  width: 28px;
+  height: 28px;
+}
