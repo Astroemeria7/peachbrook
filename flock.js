@@ -160,6 +160,19 @@ const PeachPasture = (() => {
 
 // Pen order matches the three doors. Stable slot IDs keep early saves and animal names intact.
 const PeachEstate = (() => {
+  const rooms = [
+    { name: '主屋', cost: 0, detail: '茶桌、壁炉和卧床' },
+    { name: '东花房', cost: 240, detail: '主屋向右 · 落地花窗与绿植' },
+    { name: '西书房', cost: 480, detail: '主屋向左 · 木柜与阅读角' },
+  ];
+  const furnishings = [
+    { id: 'runner', room: 0, title: '青藤长毯', cost: 24, spot: '床边的木地板' },
+    { id: 'pendant', room: 0, title: '桃花吊灯', cost: 48, spot: '茶桌上方' },
+    { id: 'blooms', room: 1, title: '阶梯花架', cost: 64, spot: '东花房右侧' },
+    { id: 'sofa', room: 1, title: '薄荷双人椅', cost: 110, spot: '东花房窗前' },
+    { id: 'shelves', room: 2, title: '胡桃木书架', cost: 86, spot: '西书房后墙' },
+    { id: 'desk', room: 2, title: '黄铜灯书桌', cost: 128, spot: '西书房地毯上' },
+  ];
   const fields = [
     { width: 3, depth: 2, cost: 0 },
     { width: 3, depth: 4, cost: 60 },
@@ -227,7 +240,12 @@ const PeachEstate = (() => {
           : 0;
       return { level, size, due };
     });
-    return { pens, field: raw ? limit(raw.field, fields.length - 1) : save ? 2 : 0 };
+    const level = limit(raw?.house?.level, rooms.length - 1);
+    const saved = raw?.house?.items;
+    const items = furnishings
+      .filter((f) => f.room <= level && Array.isArray(saved) && saved.includes(f.id))
+      .map((f) => f.id);
+    return { house: { level, items }, pens, field: raw ? limit(raw.field, fields.length - 1) : save ? 2 : 0 };
   }
   function owned(estate, i) {
     const k = i % 4 < 2 ? 1 : 2;
@@ -250,6 +268,13 @@ const PeachEstate = (() => {
       const next = fields[e.field + 1];
       return next && { title: '扩到 ' + next.width * next.depth + ' 格', cost: next.cost };
     }
+    if (k === kinds.length) {
+      const { level, items } = e.house;
+      const next = rooms[level + 1];
+      if (next && action === 'wing' + (level + 1))
+        return { title: '扩建' + next.name, cost: next.cost, wing: level + 1 };
+      return furnishings.find((f) => f.id === action && f.room <= level && !items.includes(f.id));
+    }
     if (!Number.isInteger(k) || !kinds[k]) return;
     const kind = kinds[k],
       p = e.pens[k];
@@ -263,10 +288,12 @@ const PeachEstate = (() => {
   function trade(w, action, k) {
     const q = offer(w, action, k);
     if (!q || !Number.isSafeInteger(w.coins) || w.coins < q.cost) return null;
-    const estate = { field: w.estate.field, pens: w.estate.pens.map((p) => ({ ...p })) };
+    const estate = { ...w.estate, pens: w.estate.pens.map((p) => ({ ...p })) };
     const next = { ...w, estate, coins: w.coins - q.cost };
     const p = estate.pens[k];
-    if (action === 'field') estate.field++;
+    if (q.wing) estate.house = { ...estate.house, level: q.wing };
+    else if (q.id) estate.house = { ...estate.house, items: [...estate.house.items, q.id] };
+    else if (action === 'field') estate.field++;
     else if (action === 'open' || action === 'expand') p.level++;
     else if (action === 'breed') p.due = w.day + kinds[k].wait;
     else if (action === 'buy') {
@@ -294,5 +321,5 @@ const PeachEstate = (() => {
     });
     return born;
   }
-  return { fields, kinds, restore, owned, fed, offer, trade, births };
+  return { rooms, furnishings, fields, kinds, restore, owned, fed, offer, trade, births };
 })();

@@ -1,4 +1,4 @@
-// Two country lanes. Only build the landscape the player is approaching.
+// The northern paddocks extend the farm. The pond is a separate destination.
 export async function createInterior({
   id,
   T,
@@ -183,6 +183,21 @@ export async function createInterior({
   }
   seed = pond ? 278 : 1250;
   ctx.putImageData(image, 0, 0);
+  if (!pond) {
+    // Blend the last 1.5 units of the dirt lane into the existing cobbles.
+    // Bake once in world coordinates instead of overlapping translucent planes.
+    const strip = paint(768, 36, (c) => {
+      const start = (16 + pasture.north.z + 6.5) * 64;
+      c.drawImage(outside.grassCanvas, 0, start, 2048, 96, 0, 0, 768, 36);
+      const fade = c.createLinearGradient(0, 0, 0, 36);
+      fade.addColorStop(0, 'transparent');
+      fade.addColorStop(0.94, '#fff');
+      c.globalCompositeOperation = 'destination-in';
+      c.fillStyle = fade;
+      c.fillRect(0, 0, 768, 36);
+    });
+    ctx.drawImage(strip, 480 - (16 + pasture.north.x) * 24, 492);
+  }
   function shade(x, z, w, d, opacity = 0.8) {
     ctx.globalAlpha = opacity;
     ctx.drawImage(footprint, 480 + 24 * (x - w / 2), 336 + 24 * (z - d / 2), 24 * w, 24 * d);
@@ -249,7 +264,9 @@ export async function createInterior({
   for (const s of [-1, 1]) {
     for (let j = 0; j < 22; j++)
       tree((pond ? range(12.22, 16.44) : range(15.5, 19.3)) * s, range(-8, 11), range(4.3, 6.75), !(j % 6));
-    for (let j = 0; j < 5; j++) tree(s * (2.68 + j * 2.95), range(9.6, 11.6), range(3.66, 5.53), j % 3 === 0);
+    if (pond)
+      for (let j = 0; j < 5; j++)
+        tree(s * (2.68 + j * 2.95), range(9.6, 11.6), range(3.66, 5.53), j % 3 === 0);
   }
   for (let i = 0; i < 1150; i++) {
     if (i % 225 === 0) await pause();
@@ -358,7 +375,7 @@ export async function createInterior({
       }
       flush(canopy);
       const door = {
-        box: [x, z + 0.13, 2.29, 0.55, 2.1],
+        box: [x + pasture.north.x, z + pasture.north.z + 0.13, 2.29, 0.55, 2.1],
         label: '经营',
         use: () => pasture.manage(k),
         priority: 0.55,
@@ -389,7 +406,7 @@ export async function createInterior({
       fence(s * (pitch + gate), front, s * boundary, front);
       fence(s * gate, front, s * half, front);
     }
-    sign(3.21, 5.42, 1.86, '↓ 回农场');
+    sign(3.21, 5.42, 1.86, '↓ 菜地');
     for (const x of [-half, half])
       for (let i = 0; i < 12; i++) patch(x + range(-0.24, 0.24), range(-5.1, 1.64), range(0.33, 0.7));
     for (const [x, z] of [
@@ -678,6 +695,13 @@ export async function createInterior({
   const ground = new T.Mesh(plane, surface(grass));
   ground.rotation.x = -PI / 2;
   ground.scale.set(40, 28, 1);
+  if (!pond) {
+    // End at the farm path, keeping the original texel density and world UVs.
+    ground.scale.y = 22;
+    ground.position.set(0, 0.006, -3);
+    ground.material.map.repeat.y = 22 / 28;
+    ground.material.map.offset.y = 6 / 28;
+  }
   ground.receiveShadow = true;
   world.add(ground);
   if (!pond) {
@@ -841,8 +865,8 @@ export async function createInterior({
         tail.rotation.z = sin(t * 3 + i) * 0.47;
         legs[0].rotation.x = stride * 0.177 * move;
         legs[1].rotation.x = -legs[0].rotation.x;
-        obj.box[0] = root.position.x;
-        obj.box[1] = root.position.z;
+        obj.box[0] = root.position.x + pasture.north.x;
+        obj.box[1] = root.position.z + pasture.north.z;
         obj.label = a.ready ? (pig ? '捡松露' : '挤奶') : a.last === day ? '抚摸' : pig ? '喂猪' : '喂牛';
         obj.priority = a.ready ? -0.25 : a.last === day ? 0.25 : 0;
         icon.visible = a.ready || since < 1.15;
@@ -914,7 +938,11 @@ export async function createInterior({
       cz = pond ? z * 0.73 - 0.24 : z * 0.68 - 2.56;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
-    for (const animate of animations) animate(t);
+    animate(t);
+    return '荷风鱼塘';
+  }
+  function animate(t) {
+    for (const update of animations) update(t);
     for (let i = 0; i < 128; i++) {
       pivot.position.set(
         14 * sin(5.91 * i) + sin(t + i),
@@ -927,11 +955,20 @@ export async function createInterior({
       petals.setMatrixAt(i, pivot.matrix);
     }
     petals.instanceMatrix.needsUpdate = true;
-    return pond ? '荷风鱼塘' : '花铃牧场';
   }
   return {
     world,
     frame,
+    animate,
+    lanterns: nightLights,
+    join(offset, farm) {
+      // The preview lights match the farm shader. Reuse its daylight and
+      // shadow map once attached. The farm also owns the four point lights.
+      world.remove(sun, sky, ...nightLights);
+      sun.dispose();
+      world.position.copy(offset);
+      farm.add(world);
+    },
     lighting,
     textures,
     objects,
@@ -941,19 +978,21 @@ export async function createInterior({
     },
     fov: (a) => (pond ? Math.min(37, Math.max(27, 45 / a)) : Math.min(40, Math.max(29, 54 / a))),
     help: pond ? '到木栈桥养鱼 · 西北回农场' : '左鸡舍 · 中牛舍 · 右猪舍',
-    doors: [
-      {
-        x: pond ? -6.97 : 0,
-        z: pond ? -5.18 : 5.49,
-        sign: pond ? -1 : 1,
-        width: 0.835,
-        edge: pond ? -5.61 : 5.91,
-        box: pond ? [-6.97, -5.37, 1.81, 1.39, 0.34] : [0, 5.59, 1.95, 1.24, 0.34],
-        label: '回农场',
-        to: entrance.from,
-        arrival: entrance.returnAt,
-      },
-    ],
+    doors: !pond
+      ? []
+      : [
+          {
+            x: -6.97,
+            z: -5.18,
+            sign: -1,
+            width: 0.835,
+            edge: -5.61,
+            box: [-6.97, -5.37, 1.81, 1.39, 0.34],
+            label: '回农场',
+            to: entrance.from,
+            arrival: entrance.returnAt,
+          },
+        ],
     floor: (x, z) => (pond && dock(x, z) ? 0.272 : 0.013),
     walk(x, z) {
       if (abs(x) > (pond ? 9.97 : boundary - 0.34) || z < (pond ? -5.8 : -5.96) || z > 6.1) return false;

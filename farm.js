@@ -25,7 +25,7 @@ async function begin() {
   dayLight.shadow.mapSize.set(2048, 2048);
   dayLight.shadow.normalBias = 0.011;
   dayLight.shadow.bias = -0.00035;
-  scene.add(sky, dayLight);
+  scene.add(sky, dayLight, dayLight.target);
   scene.fog = new T.FogExp2(0xffebcd, 0.003);
   const plane = new T.PlaneGeometry(1, 1),
     cube = new T.BoxGeometry(),
@@ -71,14 +71,14 @@ async function begin() {
     set.get(geo).push(pivot.matrix.clone());
   }
   const box = (...a) => place(cube, ...a);
-  function flush() {
+  function flush(parent = scene) {
     for (let [m, set] of batch)
       for (let [g, ms] of set) {
         let inst = new T.InstancedMesh(g, m, ms.length);
         ms.forEach((ma, i) => inst.setMatrixAt(i, ma));
         inst.castShadow = !m.isMeshBasicMaterial;
         inst.receiveShadow = true;
-        scene.add(inst);
+        parent.add(inst);
       }
     batch.clear();
   }
@@ -258,7 +258,8 @@ async function begin() {
     card(rose ? blossom : canopy, x, z, (rand() < 0.34 ? -1 : 1) * s * 1.1, s, 0, r(-0.18, 0.18));
     solids.push([x, z, 0.32, 0.3]);
   }
-  for (let i = 0; i < 40; i++) grove(r(-14, 14), r(-14, -8), r(4.5, 7), rand() < 0.18);
+  // A low hedgerow leaves the view into the northern paddocks open.
+  for (const x of [-12, -9, -6.9, 9.5, 12.6]) grove(x, -8, 4, x < 0);
   for (let i = 0; i < 15; i++) {
     grove(r(-14, -10), r(-9, 10), r(4, 6));
     grove(r(13, 14.5), r(-8, 10), r(4.5, 6));
@@ -283,8 +284,8 @@ async function begin() {
     }
     solids.push([x + 0.665 * count, z, 0.665 * count, 0.14]);
   }
-  fence(-12, -6.84, 9);
-  fence(1.9, -6.84, 2);
+  fence(-12.36, -6.84, 9);
+  fence(2.25, -6.84, 2);
   fence(9, -6.84, 3);
   fence(-10, 1.7, 3);
   fence(-8.6, 9.27, 8);
@@ -488,6 +489,8 @@ async function begin() {
   });
   let riverGeo = new T.PlaneGeometry(3.2, 30, 1, 240);
   riverGeo.rotateX(-Math.PI / 2);
+  riverGeo.scale(1, 1, 23.5 / 30);
+  riverGeo.translate(0, 0, 3.25);
   let pos = riverGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + bank(pos.getZ(i)));
   const water = new T.Mesh(riverGeo, waterMat);
@@ -623,6 +626,26 @@ async function begin() {
       });
     }
   } catch {}
+  // Add dormers to the existing roof without obstructing either outdoor path.
+  const dormers = [1, -1].map((side) => {
+    const group = new T.Group();
+    const x = -3.58 + side * 2.31;
+    box(boards, x, 3.57, -2.94, 1.12, 0.99, 1.04);
+    box(dark, x, 3.55, -2.39, 0.96, 0.9, 0.09);
+    box(glass, x, 3.54, -2.33, 0.76, 0.68, 0.06);
+    box(oak, x, 3.54, -2.28, 0.066, 0.7, 0.05);
+    box(oak, x, 3.54, -2.28, 0.78, 0.06, 0.06);
+    box(oak, x, 3.11, -2.32, 1.22, 0.12, 0.31);
+    box(tiles, x, 4.12, -3.09, 1.39, 0.13, 1.79, 0.18);
+    box(side > 0 ? 0x37735b : 0x984a33, x, 3.97, -2.21, 1.43, 0.15, 0.14);
+    flush(group);
+    scene.add(group);
+    return group;
+  });
+  function facade(level) {
+    dormers.forEach((g, i) => (g.visible = i < level));
+  }
+  facade(estate.house.level);
   function save() {
     return persist({ coins, bag, deliveries, tools });
   }
@@ -721,7 +744,7 @@ async function begin() {
     h.use = () => {
       if (i >= estate.pens[0].size) return;
       const bird = flock.birds[i];
-      hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.position);
+      hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.position.clone().add(north));
       h.userData.petted = elapsed;
       const result = PeachFlock.visit(flock, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
@@ -738,26 +761,48 @@ async function begin() {
   const pollen = Array.from({ length: 256 }, () => [r(-14, 14), rand() * 10, r(-10, 9), r(0.034, 0.095)]);
   scene.background = new T.Color(0x364d34);
   const target = new T.WebGLRenderTarget(1280, 720, { depthTexture: new T.DepthTexture(1280, 720) });
+  // One still of the departing scene, captured on the GPU. Never draw two live worlds.
+  const outgoing = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const previewTarget = new T.WebGLRenderTarget(96, 64);
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let postReady = false,
+    blendTime = 0,
+    blendDuration = 0;
   const post = new T.Scene(),
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const fx = new T.ShaderMaterial({
     uniforms: {
       source: { value: target.texture },
+      still: { value: null },
+      direction: { value: new T.Vector2() },
+      progress: { value: 1 },
       depth: { value: target.depthTexture },
       px: { value: new T.Vector2() },
       mood: { value: 0 },
       nearClip: { value: 0.5 },
     },
     vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy*2.,0.,1.);}',
-    fragmentShader: `uniform sampler2D source,depth; uniform vec2 px;uniform float mood, nearClip;varying vec2 v;
+    fragmentShader: `uniform sampler2D source,depth,still;
+uniform vec2 px,direction;
+uniform float mood,nearClip,progress;
+varying vec2 v;
 void main(){
- vec3 raw=texture2D(source,v).rgb,c=raw*2.,light=vec3(0.);
- float z=nearClip*78./(78.-(78.-nearClip)*texture2D(depth,v).r);
+ vec2 uv=v;
+ float reveal=1.;
+ if(progress<1.){
+   // The leading edge of the path resolves first. Drift eases out on arrival.
+   float edge=dot(v-.5,direction);
+   reveal=smoothstep(.16,.84,progress*1.5-.25+edge*.8);
+   uv-=direction*.018*(1.-progress)*(1.-progress);
+ }
+ vec3 raw=texture2D(source,uv).rgb,c=raw*2.,light=vec3(0.);
+ float z=nearClip*78./(78.-(78.-nearClip)*texture2D(depth,uv).r);
  float blur=2.95*smoothstep(2.65,7.7,abs(z-26.52))+1.48*smoothstep(.32,.52,abs(v.y-.48));
+ blur+=9.*(1.-reveal);
  for(int i=0;i<10;i++){
  float a=float(i)*2.4;vec2 d=vec2(cos(a),sin(a))*px*sqrt(float(i)+1.);
- c+=texture2D(source,v+d*blur*.38).rgb;
- vec3 s=texture2D(source,v+d*3.).rgb;
+ c+=texture2D(source,uv+d*blur*.38).rgb;
+ vec3 s=texture2D(source,uv+d*3.).rgb;
  light+=max(s-vec3(.57),vec3(0.))*.093;
  }
  c=c/12.+light*vec3(.66,.48,.24);
@@ -767,13 +812,61 @@ void main(){
  c*=1.-.94*dot(v-.5,v-.5);
  c+=vec3(.066,.046,.031)*pow(v.y,3.)*(1.-mood*.49);
  c=pow(max(vec3(.0),c),vec3(.98,1.015,1.01));
+ if(progress<1.){
+   vec2 prev=v+direction*.026*progress;
+   vec2 b=px*(1.+8.*progress);
+   vec3 old=texture2D(still,prev).rgb*2.;
+   old+=texture2D(still,prev+b).rgb+texture2D(still,prev-b).rgb;
+   b.x=-b.x;
+   old+=texture2D(still,prev+b).rgb+texture2D(still,prev-b).rgb;
+   c=mix(old/6.,c,reveal);
+ }
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
 }`,
   });
   post.add(new T.Mesh(plane, fx));
   let active,
-    crossing = false;
+    crossing = false,
+    blockedDoor = null,
+    pendingDoor = null;
+  function finishBlend() {
+    blendDuration = 0;
+    fx.uniforms.progress.value = 1;
+    fx.uniforms.still.value = null;
+  }
+  function rememberView(door) {
+    finishBlend();
+    if (!last) return;
+    // Reduced motion uses a short, stationary dissolve.
+    const horizontal = door.axis === 'x',
+      still = reducedMotion?.matches;
+    const sign = still ? 0 : door.sign;
+    fx.uniforms.direction.value.set(horizontal ? sign : 0, horizontal ? 0 : -sign);
+    const scale = Math.min(1, 1280 / target.width, 840 / target.height);
+    outgoing.setSize(
+      Math.max(1, Math.round(target.width * scale)),
+      Math.max(1, Math.round(target.height * scale)),
+    );
+    const saved = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(outgoing);
+      renderer.render(post, ortho);
+    } finally {
+      renderer.setRenderTarget(saved);
+    }
+    fx.uniforms.still.value = outgoing.texture;
+    fx.uniforms.progress.value = 0;
+    blendTime = 0;
+    blendDuration = still ? 0.135 : horizontal ? 0.275 : 0.245;
+  }
+  function advanceBlend(dt) {
+    if (!blendDuration) return;
+    // A delayed first frame should not skip the entire handover.
+    blendTime += Math.min(dt, 1 / 30);
+    if (blendTime >= blendDuration || document.hidden) finishBlend();
+    else fx.uniforms.progress.value = blendTime / blendDuration;
+  }
   // Measure animation frames, not simulation steps. Track each location separately.
   // A steady ~33 ms cadence even at light load can be a browser cap. Don't trade
   // detail for a frame rate the browser hasn't demonstrated it can deliver.
@@ -860,7 +953,10 @@ void main(){
     fx.uniforms.px.value.set(1 / canvas.width, 1 / canvas.height);
   }
   resize();
-  addEventListener('resize', resize);
+  addEventListener('resize', () => {
+    finishBlend();
+    resize();
+  });
   const pools = [
     [-3.5, -1.34],
     [4.1, 0.2],
@@ -869,6 +965,7 @@ void main(){
   ].map(([x, z]) => {
     const l = new T.PointLight(0xff963c, 0, 3.7, 1.6);
     l.position.set(x, 1.38, z);
+    l.userData.south = l.position.clone();
     scene.add(l);
     return l;
   });
@@ -997,6 +1094,7 @@ void main(){
     clockStamp = undefined;
     if (document.hidden) {
       fishing.cancel();
+      finishBlend();
       save();
     }
   });
@@ -1102,8 +1200,10 @@ void main(){
       hoverTag.hidden = true;
       $('msg').style.opacity = '0';
     },
+    occupied: (id) => active.occupied?.(id, p.x, p.z),
     wallet: () => ({ coins, bag, day, deliveries, look, flock, fish, ore, tools, yard, estate }),
-    area: () => (active === farm ? 'farm' : roomIds.find((id) => scenes[id].cached === active)),
+    area: () =>
+      active === farm ? (p.z < -10 ? 'ranch' : 'farm') : roomIds.find((id) => scenes[id].cached === active),
     feedPond() {
       if (active !== scenes.pond.cached || !near?.pond) return;
       hero.userData.perform('feed', new T.Vector3(near.box[0], 0, near.box[1]));
@@ -1121,6 +1221,11 @@ void main(){
       // Persist the complete transaction before changing live inventory or HUD.
       if (!persist(next)) return false;
       const expanded = next.estate && estate.field !== next.estate.field;
+      if (next.estate && next.estate.house !== estate.house) {
+        scenes.cottage.cached?.decorate(next.estate.house);
+        facade(next.estate.house.level);
+        renderer.shadowMap.needsUpdate = true;
+      }
       if (next.estate) estate = next.estate;
       if (next.flock) flock = next.flock;
       if (expanded) revealLand();
@@ -1200,8 +1305,16 @@ void main(){
     }
     if (market.isOpen()) return;
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-    if (crossing || e.repeat) return;
-    if (/^(Arrow|Key[WASD])/.test(e.code)) mouse = null;
+    if (e.repeat) return;
+    if (/^(Arrow|Key[WASD]|Shift)/.test(e.code)) {
+      mouse = null;
+      keys.add(e.code);
+      return;
+    }
+    if (crossing) {
+      if (e.code === 'Escape') pendingDoor?.cancel();
+      return;
+    }
     keys.add(e.code);
     if (e.code === 'KeyF') $('fps').hidden = !$('fps').hidden;
 
@@ -1323,11 +1436,11 @@ void main(){
     }
   }
   canvas.onpointerdown = (e) => {
-    if (market.isOpen() || crossing || !e.isPrimary || e.button !== 0) return;
+    if (market.isOpen() || !e.isPrimary || e.button !== 0 || (crossing && e.pointerType !== 'touch')) return;
     canvas.setPointerCapture(e.pointerId);
     const x = e.clientX,
       y = e.clientY;
-    tapped = { x, y, obj: pickTarget(x, y) };
+    tapped = crossing ? null : { x, y, obj: pickTarget(x, y) };
     if (e.pointerType === 'touch') joy = { x, z: y, u: 0, v: 0 };
   };
   canvas.onpointermove = (e) => {
@@ -1351,9 +1464,17 @@ void main(){
   canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
     if (e.isPrimary) tapped = joy = null;
   };
+  // One set of farm coordinates for walking, raycasts and all animal actions.
+  const north = new T.Vector3(0.91, 0, -16.5);
+  let paddocks;
   function walk(x, z) {
+    if (z < -6.2) {
+      if (!paddocks) return false;
+      if (z > north.z + 5.96) return Math.abs(x - north.x) < 1.05;
+      return paddocks.walk(x - north.x, z - north.z);
+    }
     if (z < -2.33 && x < -0.08) return false;
-    if (x < -8.97 || x > 10.1 || z < -6.2 || z > (x < 1.58 ? 8.97 : 6.18)) return false;
+    if (x < -8.97 || x > 10.1 || z > (x < 1.58 ? 8.97 : 6.18)) return false;
     if (x > 3.97 && x < 8.81 && Math.abs(z) < 0.68) return true;
     if (Math.abs(x - bank(z)) < 1.7 || (x > 3.97 && x < 8.81 && Math.abs(z) < 0.96)) return false;
     return !solids.some(([a, b, w, d]) => Math.abs(x - a) < w + 0.21 && Math.abs(z - b) < d + 0.18);
@@ -1413,14 +1534,15 @@ void main(){
       }
       const cared = bird.lastCare === day;
       h.label = bird.eggs ? '收蛋' : cared ? '抚摸' : '喂食';
-      h.box[0] = x;
-      h.box[1] = z;
+      h.box[0] = x + north.x;
+      h.box[1] = z + north.z;
       h.box[2] = Math.max(0.55, height);
       h.box[4] = height + (badge.visible ? 0.47 : 0);
       h.priority = bird.eggs ? -0.4 : cared ? 0.63 : 0;
     });
   }
   const pasture = {
+    north,
     hens,
     updateHens,
     loveBadge,
@@ -1430,7 +1552,7 @@ void main(){
     care(i, target) {
       if (!PeachEstate.owned(estate, i)) return;
       const a = yard.herd[i];
-      hero.userData.perform(a.last === day ? 'pet' : 'feed', target);
+      hero.userData.perform(a.last === day ? 'pet' : 'feed', target.clone().add(north));
       const result = PeachPasture.care(yard, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
     },
@@ -1438,6 +1560,23 @@ void main(){
   const notice = { box: [-3.62, 1.34, 1.61, 0.31, 1.53], label: '农场经营', use: () => market.estate() };
   function farmFrame(t, running) {
     near = null;
+    if (paddocks) {
+      paddocks.animate(t);
+      // Reuse the four lights at dusk. Move each one while it is dark so that
+      // the farm never needs to switch lighting shaders while walking.
+      if (mood > 0) {
+        for (let i = 0; i < pools.length; i++) {
+          const lamp = pools[i],
+            source = paddocks.lanterns[i];
+          const fade = T.MathUtils.smoothstep(-followZ, 4 + i, 9 + i);
+          const up = fade > 0.5;
+          if (up) lamp.position.copy(source.position).add(north);
+          else lamp.position.copy(lamp.userData.south);
+          lamp.distance = up ? source.distance : 3.7;
+          lamp.intensity = (up ? source.intensity : mix(0, 1.25, 4.6)) * Math.abs(2 * fade - 1);
+        }
+      }
+    }
     let best = Infinity;
     for (let q of plots) {
       if (!q.open) continue;
@@ -1459,9 +1598,25 @@ void main(){
         : fishing.phase === 'reel'
           ? '收鱼'
           : '等鱼';
-    let action = near ? titleFor(near) : '互动';
+    const action = near
+      ? titleFor(near)
+      : p.z < -10
+        ? '花铃牧场'
+        : !paddocks && p.z < -5.6
+          ? '准备畜棚…'
+          : '互动';
     let cx = followX * (camera.aspect < 1 ? 0.94 : Math.min(0.67, 1.06 / camera.aspect)),
       cz = followZ * 0.72;
+    const n = T.MathUtils.smoothstep(-followZ, 2, 16);
+    cx +=
+      n *
+      (north.x +
+        (followX - north.x) * (camera.aspect < 1 ? 0.97 : Math.max(0.63, 1 - 0.187 * camera.aspect)) -
+        cx);
+    cz += n * (north.z + (followZ - north.z) * 0.68 - 2.56 - cz);
+    // Keep the same sun direction while following the expanded farm.
+    dayLight.target.position.z = Math.min(0, cz);
+    dayLight.position.z = dayLight.target.position.z + 6;
     // Ease toward the bank on narrow displays, keeping the bite cue inside the viewport.
     if (camera.aspect < 0.55)
       cx +=
@@ -1499,7 +1654,8 @@ void main(){
     // The water shader still animates every frame, including between mirror updates.
     const moving = running || Math.abs(followX - p.x) + Math.abs(followZ - p.z) > 0.04;
     // Skip the mirror when the stream is wholly outside the camera.
-    const riverInFrame = cx + camera.aspect * 29 * Math.tan((camera.fov * Math.PI) / 360) + 0.95 > 3.65;
+    const riverInFrame =
+      cz > -18 && cx + camera.aspect * 29 * Math.tan((camera.fov * Math.PI) / 360) + 0.95 > 3.65;
     if (riverInFrame && t - mirrorAt >= (moving ? 0.048 + budget.level * 0.016 : 0.32)) {
       reflect(cx, cz);
       mirrorAt = t;
@@ -1514,21 +1670,9 @@ void main(){
     frame: farmFrame,
     fov: (a) => Math.min(37, Math.max(26, 46 / a)),
     objects: [fishingSpot, notice],
-    help: '北上畜牧场 · 南下鱼塘 · 过桥进镇',
+    lighting: (light) => paddocks?.lighting(light),
+    help: '北边畜棚 · 南下鱼塘 · 过桥进镇',
     doors: [
-      {
-        x: 0.91,
-        z: -4.94,
-        width: 1.015,
-        edge: -5.42,
-        sign: -1,
-        box: [1, -5.06, 1.97, 1.53, 0.48],
-        label: '去畜牧场',
-        to: 'ranch',
-        returnAt: [1, -3.94, 0],
-        arrival: [0, 4.56, 2],
-        preload: 3.6,
-      },
       {
         x: 2.38,
         z: 5.34,
@@ -1583,31 +1727,32 @@ void main(){
       },
     ],
     floor: (x, z) =>
-      Math.abs(x - jettyX) < 0.84 && Math.abs(z - jettyZ) < 0.71
-        ? 0.208
-        : x > 3.9 && x < 8.87 && Math.abs(z) < 0.7
-          ? 0.18
-          : Math.abs(x + 3.58) < 0.82 && z < -1.41
-            ? z < -1.86
-              ? 0.3
-              : z < -1.64
-                ? 0.22
-                : 0.14
-            : 0,
+      z < -8.5
+        ? 0.013
+        : Math.abs(x - jettyX) < 0.84 && Math.abs(z - jettyZ) < 0.71
+          ? 0.208
+          : x > 3.9 && x < 8.87 && Math.abs(z) < 0.7
+            ? 0.18
+            : Math.abs(x + 3.58) < 0.82 && z < -1.41
+              ? z < -1.86
+                ? 0.3
+                : z < -1.64
+                  ? 0.22
+                  : 0.14
+              : 0,
   };
   active = farm;
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
-  const interior = (suffix) => import('./cottage.js?v=6' + suffix);
+  const interior = (suffix) => import('./cottage.js?v=7' + suffix);
   const shop = async (suffix) => {
     const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=3' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=3' + suffix);
+  const valley = (suffix) => import('./valley.js?v=4' + suffix);
   const scenes = {
-    ranch: { load: valley, parent: 'farm', track: 'farm' },
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=1' + suffix), parent: 'farm', track: 'cottage' },
@@ -1639,7 +1784,7 @@ void main(){
     let started = performance.now(),
       chunks = 0;
     async function buildPause() {
-      if (++chunks < 3 && performance.now() - started < 1.5) return;
+      if (++chunks < 6 && performance.now() - started < 1.6) return;
       await nextFrame();
       started = performance.now();
       chunks = 0;
@@ -1647,7 +1792,7 @@ void main(){
     const build = id === 'town' ? module.createTown : module.createInterior;
     const built = await build({
       id,
-      entrance: { from: slot.parent, returnAt: entrance.returnAt },
+      entrance: { from: slot.parent, returnAt: entrance?.returnAt },
       mining,
       pasture,
       speak,
@@ -1659,6 +1804,7 @@ void main(){
       aura,
       art,
       say,
+      manageHome: () => market.estate(PeachEstate.kinds.length),
       report: () =>
         say(
           '已浇水 ' +
@@ -1677,6 +1823,7 @@ void main(){
         glass,
         props,
         footprint,
+        grassCanvas,
         sky,
         dayLight,
         fog: scene.fog,
@@ -1685,6 +1832,7 @@ void main(){
     try {
       built.parentId = slot.parent;
       await warmRoom(built);
+      built.decorate?.(estate.house);
       slot.cached = built;
       return built;
     } catch (error) {
@@ -1714,55 +1862,64 @@ void main(){
         }
       }
       await nextFrame();
-      // Compile against the same linear target as the main scene. Some drivers
-      // still finish the pipeline on the first draw, so spread that work too.
-      const meshes = scene.children.filter((obj) => obj.material && obj.visible);
+      // Compile for the target light setup, including nested animal meshes and the
+      // player. Leave all objects parented and restore visibility even on failure.
+      const meshes = [];
+      scene.traverseVisible((o) => {
+        if (o.material) meshes.push(o);
+      });
       const seen = new Set();
+      const jobs = [];
+      const compile = (obj) => {
+        if (!obj.material || seen.has(obj.material)) return;
+        seen.add(obj.material);
+        jobs.push(renderer.compileAsync(obj, preview, scene));
+      };
       try {
-        for (const obj of meshes) obj.visible = false;
-        for (let i = 0; i < meshes.length; i += 8) {
-          const group = meshes.slice(i, i + 8);
-          const saved = renderer.getRenderTarget(),
-            jobs = [];
+        const saved = renderer.getRenderTarget();
+        try {
+          renderer.setRenderTarget(previewTarget);
+          hero.traverseVisible(compile);
+        } finally {
+          renderer.setRenderTarget(saved);
+        }
+        for (const o of meshes) o.visible = false;
+        for (let i = 0; i < meshes.length; i += 18) {
+          const group = meshes.slice(i, i + 18);
           try {
-            renderer.setRenderTarget(target);
-            for (const obj of group) {
-              obj.visible = true;
-              if (seen.has(obj.material)) continue;
-              seen.add(obj.material);
-              jobs.push(renderer.compileAsync(obj, preview, scene));
+            renderer.setRenderTarget(previewTarget);
+            for (const o of group) {
+              o.visible = true;
+              compile(o);
             }
           } finally {
             renderer.setRenderTarget(saved);
           }
           await Promise.all(jobs);
+          jobs.length = 0;
           await nextFrame();
-          const drawStart = performance.now();
-          drawPreview(scene, preview);
-          for (const obj of group) obj.visible = false;
-          // Always allow a frame between draws. If a draw was cheap we can
-          // enqueue the next group's asynchronous shader jobs right away.
-          if (performance.now() - drawStart >= 1.5) await nextFrame();
+          const start = performance.now();
+          drawPreview(scene, preview, i === 0);
+          for (const o of group) o.visible = false;
+          if (performance.now() - start >= 1.5) await nextFrame();
         }
       } finally {
-        for (const obj of meshes) obj.visible = true;
+        for (const o of meshes) o.visible = true;
       }
     } finally {
       scene.remove(fill);
     }
   }
-  // Reuse the offscreen buffer between frames. Never touch the on-screen canvas.
-  function drawPreview(scene, preview) {
+  // An isolated preview cannot clear the frame used by rememberView. Only
+  // allocate the room's shadow map once, not once per batch of geometry.
+  function drawPreview(scene, preview, shadows) {
     const saved = renderer.getRenderTarget(),
-      pending = renderer.shadowMap.needsUpdate,
-      viewport = target.viewport.clone();
+      pending = renderer.shadowMap.needsUpdate;
     try {
-      target.viewport.set(0, 0, 96, 64);
-      renderer.setRenderTarget(target);
-      renderer.shadowMap.needsUpdate = true;
+      renderer.setRenderTarget(previewTarget);
+      renderer.shadowMap.needsUpdate = shadows;
       renderer.render(scene, preview);
     } finally {
-      target.viewport.copy(viewport);
       renderer.shadowMap.needsUpdate = pending;
       renderer.setRenderTarget(saved);
     }
@@ -1783,7 +1940,32 @@ void main(){
         });
     return slot.preparing;
   }
-  function updateProximity(t) {
+  // Stream once while the player is still on the southern path. Never open a
+  // door, reset the camera, swap the music or evict this part of the farm.
+  const northSlot = { load: valley, parent: 'farm', retryAt: 0 };
+  function growFarm() {
+    if (paddocks || northSlot.preparing || elapsed < northSlot.retryAt) return;
+    northSlot.preparing = prepareScene('ranch', northSlot)
+      .then((room) => {
+        room.join(north, scene);
+        paddocks = room;
+        farm.objects.push(...room.objects);
+        room.lighting(light);
+        room.animate(elapsed);
+        renderer.shadowMap.needsUpdate = true;
+      })
+      .catch((error) => {
+        console.warn(error);
+        northSlot.retry = (northSlot.retry || 0) + 1;
+        northSlot.retryAt = elapsed + 3;
+        if (active === farm && p.z < -5) say('畜棚加载中，正在重试');
+      })
+      .finally(() => {
+        northSlot.preparing = null;
+      });
+  }
+  function updateProximity(t, vx, vz) {
+    if (!paddocks && active === farm && p.z < -1) growFarm();
     // Keep the street alive while inside a building, even during a long visit.
     const town = scenes.town.cached;
     for (const id of roomIds) {
@@ -1795,9 +1977,14 @@ void main(){
       const parent = slot.parent === 'farm' ? farm : town;
       const door = active === parent ? parent.doors.find((d) => d.to === id) : null;
       const distance = door ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity;
-      if (door && distance <= door.preload + 0.65) {
+      // Look half a second ahead along the actual path, especially for sprinting.
+      const ahead =
+        door &&
+        (door.axis === 'x' ? vx : vz) * door.sign > 0.1 &&
+        Math.hypot(p.x + vx * 0.55 - door.x, p.z + vz * 0.55 - door.z) < door.preload;
+      if (door && (ahead || distance <= door.preload + 0.65)) {
         slot.expires = t + cacheSeconds;
-        if (!slot.near && distance < door.preload) {
+        if (!slot.near && (ahead || distance < door.preload)) {
           slot.near = true;
           destination(id).catch(() => {});
         }
@@ -1834,30 +2021,30 @@ void main(){
       ((side ? p.x : p.z) - door.edge) * door.sign >= 0
     );
   }
-  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   async function travel(door) {
-    if (market.isOpen() || crossing || hero.userData.busy()) return;
-    if (fishing.active) return;
+    if (market.isOpen() || crossing || hero.userData.busy() || fishing.active) return;
     crossing = true;
     hush();
-    keys.clear();
-    tapped = joy = mouse = null;
+    // Clear the old picking target but keep the held movement keys and touch drag.
+    tapped = mouse = null;
+    hoverTag.hidden = true;
     $('msg').style.opacity = '0';
-    const fade = $('fade');
     let timeout;
+    const cancelled = new Promise((resolve) => {
+      pendingDoor = { door, cancel: () => resolve(null) };
+    });
     try {
-      // Slow networks keep the animated farm on screen. Never fade out to a loading screen.
-      timeout = setTimeout(
-        () =>
-          say(
-            { town: '过桥中…', mine: '进矿洞…', ranch: '去畜牧场…', pond: '去鱼塘…' }[door.to] ?? '开门中…',
-          ),
-        300,
-      );
-      const nextScene = await destination(door.to);
+      timeout = setTimeout(() => say('准备中…'), 550);
+      const nextScene = await Promise.race([destination(door.to), cancelled]);
       clearTimeout(timeout);
-      fade.classList.add('closed');
-      await delay(120);
+      pendingDoor = null;
+      $('msg').style.opacity = '0';
+      if (!nextScene) {
+        blockedDoor = door;
+        return;
+      }
+      blockedDoor = null;
+      rememberView(door);
       const previous = active;
       selectBudget(door.to);
       active = nextScene;
@@ -1868,27 +2055,23 @@ void main(){
       followX = x;
       followZ = z;
       dir = facing;
-      hero.userData.pose(elapsed, 0.3, dir, true);
-      hero.userData.pose(elapsed, 0.22, dir, false);
+      // Set facing without advancing the walk cycle by a synthetic half second.
+      hero.userData.pose(elapsed, 0, dir, true);
       near = null;
       ring.visible = false;
-
       resize();
       refreshTime();
-      $('msg').style.opacity = '0';
       previous.leave?.();
-
-      await nextFrame();
+      // Block repeat actions only until the first new view. Movement resumes immediately.
       await nextFrame();
     } catch (error) {
       console.error(error);
+      blockedDoor = door;
+      finishBlend();
       say('加载失败，请重试');
     } finally {
       clearTimeout(timeout);
-      if (fade.classList.contains('closed')) {
-        fade.classList.remove('closed');
-        await delay(120);
-      }
+      pendingDoor = null;
       crossing = false;
     }
   }
@@ -1905,7 +2088,11 @@ void main(){
       x = joy.u;
       z = joy.v;
     }
-    let len = market.isOpen() || crossing || hero.userData.busy() ? 0 : Math.hypot(x, z),
+    if (pendingDoor) {
+      const door = pendingDoor.door;
+      if ((door.axis === 'x' ? x : z) * door.sign < 0) pendingDoor.cancel();
+    }
+    let len = market.isOpen() || pendingDoor || hero.userData.busy() ? 0 : Math.hypot(x, z),
       running = !!len;
     if (len && fishing.active) {
       if (fishing.phase === 'reel') {
@@ -1913,21 +2100,22 @@ void main(){
         running = false;
       } else fishing.cancel();
     }
+    const speed = len ? (keys.has('ShiftLeft') ? 5.4 : 3.55) / len : 0;
     if (len) {
       dir = Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2;
-      let speed = ((keys.has('ShiftLeft') ? 5.4 : 3.55) * dt) / len;
-      if (active.walk(p.x + x * speed, p.z)) p.x += x * speed;
-      if (active.walk(p.x, p.z + z * speed)) p.z += z * speed;
+      if (active.walk(p.x + x * speed * dt, p.z)) p.x += x * speed * dt;
+      if (active.walk(p.x, p.z + z * speed * dt)) p.z += z * speed * dt;
     }
     p.y = active.floor(p.x, p.z);
     hero.userData.pose(t, dt, dir, running);
     if (active === farm) fishing.animate(t, dt);
     followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
     followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
-    if (!crossing) updateProximity(t);
+    if (!crossing) updateProximity(t, x * speed, z * speed);
+    advanceBlend(dt);
     const action = active.frame(t, running, followX, followZ);
     const door = atDoor();
-    if (active !== farm) {
+    if (active !== farm || p.z < -10) {
       near = null;
       let best = Infinity;
       for (const obj of active.objects)
@@ -1944,7 +2132,9 @@ void main(){
     hover();
     const label = door?.label ?? near?.label ?? action;
     if ($('verb').textContent !== label) $('verb').textContent = label;
-    if (door && running && passing(door, x, z)) travel(door);
+    const passingNow = door && running && passing(door, x, z);
+    if (!passingNow || blockedDoor !== door) blockedDoor = null;
+    if (passingNow && !blockedDoor) travel(door);
     // Stagger the two expensive offscreen passes during movement.
     const refresh = running || hero.userData.busy() ? 0.031 + budget.level * 0.008 : 0.15;
     if (t - shadowAt >= refresh && (t !== mirrorAt || t - shadowAt > refresh + 0.018)) {
@@ -1953,12 +2143,18 @@ void main(){
     }
     renderer.setRenderTarget(target);
     renderer.render(active.world, camera);
+    if (!postReady) {
+      renderer.setRenderTarget(previewTarget);
+      renderer.render(post, ortho);
+      postReady = true;
+    }
     renderer.setRenderTarget(null);
     renderer.render(post, ortho);
     requestAnimationFrame(step);
   }
   $('start').remove();
   requestAnimationFrame(step);
+  growFarm();
 }
 begin().catch((e) => {
   console.error(e);

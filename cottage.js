@@ -1,6 +1,6 @@
 // Timber shell, window light, camera, collision and render batches shared by all interiors.
 export async function createInterior(
-  { pause, T, camera, paint, tex, aura, art, say, report, foliage, id, entrance },
+  { pause, T, camera, paint, tex, aura, art, say, report, manageHome, foliage, id, entrance },
   furnish,
 ) {
   const florist = id === 'florist',
@@ -53,7 +53,11 @@ export async function createInterior(
     ball = (...a) => add(sphere, ...a);
   const cyl = (m, x, y, z, d, h, angle = 0) => add(tube, m, x, y, z, d, h, d, 0, 0, angle);
   const flat = (m, x, z, w, d, y = 0.012) => add(plane, m, x, y, z, w, d, 1, -pi / 2);
-  const block = (x, z, w, d) => solid.push([x, z, w * 0.5 + 0.24, d * 0.5 + 0.2]);
+  let layer = world,
+    level = 0;
+  const layers = [];
+  const block = (x, z, w, d) => solid.push([x, z, w * 0.5 + 0.24, d * 0.5 + 0.2, layer]);
+  const overlaps = ([a, b, w, d], x, z) => Math.abs(x - a) < w && Math.abs(z - b) < d;
   const glow = (x, y, z, size, color, opacity) => {
     const o = new T.Sprite(
       own(
@@ -69,7 +73,7 @@ export async function createInterior(
     );
     o.position.set(x, y, z);
     o.scale.setScalar(size);
-    world.add(o);
+    layer.add(o);
     return o;
   };
   const shade = basic({ map: aura, color: 0x210d22, transparent: true, depthWrite: false, opacity: 0.84 });
@@ -253,12 +257,24 @@ export async function createInterior(
         box(wood, x + sign * 0.35, 3.14, -4.035, 0.164, 1.11, 0.17, 0, 0, -sign * 0.78);
   }
   for (let s of [-1, 1]) {
-    box(pine, s * 7.09, 0.58, 0, 0.24, 1.17, 8.5);
-    box(beam, s * 7.09, 1.2, 0, 0.36, 0.16, 8.67);
-    box(wood, s * 7.09, 1.29, 0, 0.32, 0.045, 8.61);
+    const spans = furnish
+      ? [[0, 8.5]]
+      : [
+          [-2.15, 4.2],
+          [3.25, 2],
+        ];
+    for (const [z, d] of spans) {
+      box(pine, s * 7.09, 0.58, z, 0.24, 1.17, d);
+      box(beam, s * 7.09, 1.2, z, 0.36, 0.16, d + 0.07);
+      box(wood, s * 7.09, 1.29, z, 0.32, 0.045, d + 0.05);
+    }
+    if (!furnish) {
+      box(beam, s * 7.08, 0.72, -0.05, 0.37, 1.44, 0.28);
+      box(oak, s * 7.08, 1.46, -0.05, 0.43, 0.1, 0.33);
+    }
     box(plaster, s * 7.09, 2.21, -2.87, 0.23, 2.04, 2.67);
     box(beam, s * 7.09, 3.28, -2.87, 0.31, 0.18, 2.7);
-    for (let z of [-1.53, 1.1, 4.24]) {
+    for (let z of [-1.53, furnish ? 1.1 : 2.25, 4.24]) {
       const h = z < 0 ? 3.52 : 1.46;
       box(beam, s * 7.08, h / 2, z, 0.4, h, 0.4);
       box(oak, s * 7.08, h, z, 0.47, 0.14, 0.47);
@@ -588,7 +604,7 @@ export async function createInterior(
       [-6.31, 3.18, 0.875],
       [-5.52, 3.61, 0.53],
       [-6.48, -1.6, 0.66],
-      [6.43, 0.8, 0.57],
+      [6.43, 3.77, 0.51],
       [1.84, 3.53, 0.55],
       [-1.87, 3.57, 0.56],
     ]) {
@@ -657,8 +673,8 @@ export async function createInterior(
         { box: [-2.55, -3.39, 2.48, 1.2, 1.35], label: '查看', use: () => say('灶台上温着一壶桃花茶') },
         {
           box: [5.69, 2.85, 1.87, 1.02, 1.14],
-          label: '打开',
-          use: () => say('一枚桃花书签。'),
+          label: '布置农舍',
+          use: manageHome,
         },
       ],
     };
@@ -716,22 +732,187 @@ export async function createInterior(
       })
     : await home();
   for (let s of [-1, 1]) {
-    lamp(s * 7.08, 1.53, 1.1, 1.12);
+    lamp(s * 7.08, 1.53, furnish ? 1.1 : 2.25, 1.12);
     pot(s * 7.06, 1.53, 4.24, 0.44, jade, 2);
   }
   await pause();
-  for (const [mat, group] of batches)
-    for (const [geo, items] of group) {
-      const mesh = own(new T.InstancedMesh(geo, mat, items.length));
-      items.forEach(([matrix, m], i) => {
-        mesh.setMatrixAt(i, matrix);
-        if (mat === base) mesh.setColorAt(i, new T.Color(m));
-      });
-      mesh.castShadow = !mat.isMeshBasicMaterial && geo !== plane;
-      mesh.receiveShadow = true;
-      world.add(mesh);
+  function flush() {
+    for (const [mat, group] of batches)
+      for (const [geo, items] of group) {
+        const mesh = own(new T.InstancedMesh(geo, mat, items.length));
+        items.forEach(([matrix, m], i) => {
+          mesh.setMatrixAt(i, matrix);
+          if (mat === base) mesh.setColorAt(i, new T.Color(m));
+        });
+        mesh.castShadow = !mat.isMeshBasicMaterial && geo !== plane;
+        mesh.receiveShadow = true;
+        layer.add(mesh);
+      }
+    batches.clear();
+  }
+  flush();
+  // Every optional piece owns its render batches, lights and collision boxes.
+  // Warm them together, then toggle only the groups on a successful purchase.
+  function part(id, enabled, draw) {
+    layer = new T.Group();
+    layer.name = id;
+    layers.push({ group: layer, enabled });
+    world.add(layer);
+    draw();
+    flush();
+    layer = world;
+  }
+  function wing(s) {
+    const x = s * 10;
+    box(edge, x, -0.38, 0, 5.99, 0.54, 8.92);
+    box(wood, x, -0.17, 0, 5.99, 0.22, 8.85);
+    flat(floor, x, 0, 6, 8.5, 0);
+    box(plaster, x, 1.82, -4.36, 5.99, 3.71, 0.28);
+    box(pine, x, 0.51, -4.18, 5.99, 1.04, 0.2);
+    for (const h of [0.12, 1.04, 3.52]) box(beam, x, h, -4.11, 5.98, 0.18, 0.31);
+    for (const a of [7.38, 12.78]) box(beam, s * a, 1.85, -4, 0.17, 3.77, 0.31);
+    box(pine, 13 * s, 0.6, 0, 0.26, 1.2, 8.5);
+    box(beam, 13 * s, 1.21, 0, 0.36, 0.19, 8.6);
+    box(beam, x, 0.16, 4.26, 5.99, 0.37, 0.29);
+    box(oak, x, 0.37, 4.26, 5.99, 0.08, 0.32);
+    for (const z of [-3.94, -0.36, 4.24]) {
+      box(beam, s * 13, 0.74, z, 0.38, 1.48, 0.38);
+      box(honey, s * 13, 1.51, z, 0.41, 0.08, 0.41);
     }
-  batches.clear();
+    lamp(13 * s, 1.55, -0.36, 1.28);
+    box(honey, 7.06 * s, 0.018, 1.1, 0.39, 0.03, 2.23);
+    // A sunlit glass wall in the east, a smaller reading window to the west.
+    for (const a of s === 1 ? [8.75, 11.3] : [8.71]) {
+      const wx = a * s;
+      box(wood, wx, 2.13, -4, 2.52, 2.32, 0.23);
+      add(plane, view, wx, 2.13, -3.85, 2.35, 2.11, 1);
+      for (const i of [-1, 1]) box(beam, wx + i * 0.39, 2.13, -3.78, 0.052, 2.12, 0.085);
+      box(oak, wx, 2.21, -3.77, 2.38, 0.075, 0.08);
+      box(oak, wx, 1.08, -3.74, 2.53, 0.11, 0.51);
+      flat(sunPrint, wx + 0.4, -1.35, 2.31, 3.35, 0.055);
+      paneGlow.push(glow(wx, 2.22, -3.57, 3.86, 0xffdd86, 0.36));
+    }
+    if (s === 1) {
+      rug(tealRug, 9.91, 0.04, 3.85, 3.05);
+      for (const [a, b, k] of [
+        [7.87, -3.19, 0.85],
+        [12.22, -3.2, 0.87],
+        [8.17, 3.44, 0.71],
+        [12.13, 3.32, 1.04],
+        [11.26, 3.49, 0.51],
+      ]) {
+        pot(a, 0, b, k, a < 9 ? jade : clay, 2);
+        block(a, b, k, k);
+      }
+      for (const a of [8.89, 10.3, 11.41]) pot(a, 1.14, -3.63, 0.34, jade, 1);
+      for (const a of [7.68, 12.35]) {
+        cyl(beam, a, 3.04, -3.5, 0.031, 0.91);
+        pot(a, 2.24, -3.5, 0.46, cream, 2);
+      }
+    } else {
+      rug(scarlet, -10.28, 0.04, 4.25, 3.56);
+      cabinet(-8.63, -3.19, 1.88, 0.91, 0.97);
+      lamp(-8.15, 0.92, -3.14, 1.27);
+      books(-9.37, 0.92, -3.18, 5);
+      cabinet(-11.21, 3.32, 2.54, 0.72, 0.91);
+      pot(-12.04, 0.73, 3.33, 0.49, jade, 2);
+      books(-11.42, 0.73, 3.28, 6);
+      pot(-8.21, 0, 3.32, 0.66, clay, 1);
+      block(-8.21, 3.32, 0.67, 0.67);
+    }
+  }
+  if (!furnish) {
+    for (const [side, n] of [
+      [1, 1],
+      [-1, 2],
+    ]) {
+      await pause();
+      part(
+        'panel' + n,
+        (h) => h.level < n,
+        () => {
+          box(pine, 7.09 * side, 0.58, 1.1, 0.24, 1.17, 2.3);
+          box(beam, 7.09 * side, 1.2, 1.1, 0.36, 0.16, 2.25);
+          box(wood, 7.09 * side, 1.29, 1.1, 0.32, 0.045, 2.25);
+        },
+      );
+      part(
+        'wing' + n,
+        (h) => h.level >= n,
+        () => wing(side),
+      );
+    }
+    await pause();
+    function item(id, draw) {
+      part(id, (h) => h.items.includes(id), draw);
+    }
+    item('runner', () => rug(tealRug, 1.79, 1.23, 1.39, 3.47));
+    item('pendant', () => {
+      const x = -2.39,
+        z = 0.73;
+      cyl(brass, x, 3.35, z, 0.04, 1.07);
+      cyl(beam, x, 2.88, z, 0.48, 0.1);
+      ball(lampGlass, x, 2.58, z, 0.83, 0.71, 0.8);
+      for (let j = 0; j < 8; j++) {
+        const a = (j * pi) / 4;
+        ball(j % 2 ? 0xf49979 : 0xffc393, x + 0.36 * cos(a), 2.55, z + 0.36 * sin(a), 0.25, 0.6, 0.25);
+      }
+      cyl(brass, x, 2.23, z, 0.47, 0.1);
+      cyl(clay, x, 2.05, z, 0.067, 0.31);
+      glow(x, 2.51, z + 0.46, 2.4, 0xffad55, 0.76);
+    });
+    item('blooms', () => {
+      for (let i = 0; i < 3; i++) {
+        const x = 12.39 - i * 0.4;
+        const h = 1.19 - i * 0.42;
+        box(wood, x, h / 2, 0.11, 0.4, h, 2.45);
+        box(honey, x, h, 0.11, 0.45, 0.08, 2.55);
+        for (let j = -1; j <= 1; j++)
+          pot(x, h + 0.05, j * 0.77 + 0.12, 0.42, j === i ? clay : cream, ((j + i + 3) % 2) + 1);
+      }
+      block(11.99, 0.11, 1.22, 2.47);
+    });
+    item('sofa', () => {
+      shadow(9.97, -2.31, 4.94, 2.34);
+      box(wood, 9.97, 0.29, -2.31, 3.03, 0.42, 1.12);
+      box(jade, 9.97, 0.95, -2.79, 3.09, 1.18, 0.32, -0.12);
+      for (const i of [-1, 1]) {
+        box(0x82b896, 9.97 + i * 0.674, 0.57, -2.21, 1.32, 0.26, 1.03);
+        box(oak, 9.97 + i * 1.46, 0.63, -2.28, 0.24, 0.81, 1.32);
+        box(honey, 9.97 + i * 1.46, 1.06, -2.28, 0.3, 0.1, 1.41);
+        box(i === 1 ? 0xffad78 : cream, 9.97 + i * 0.92, 1.02, -2.49, 0.69, 0.68, 0.23, -0.19, 0, i * 0.19);
+      }
+      // Reserve the gap to the windows, too. A purchase must never trap
+      // the player between the seat and the flowerpots.
+      block(9.97, -2.81, 3.11, 2.39);
+    });
+    await pause();
+    item('shelves', () => {
+      cabinet(-11.37, -3.34, 2.28, 0.76, 1.01);
+      box(beam, -11.37, 1.93, -3.79, 2.28, 2.38, 0.17);
+      for (const x of [-12.46, -10.28]) box(wood, x, 1.92, -3.45, 0.14, 2.34, 0.78);
+      for (let j = 0; j < 4; j++) {
+        box(oak, -11.37, 1.34 + 0.61 * j, -3.45, 2.37, 0.086, 0.85);
+        books(-12.25, 0.78 + 0.61 * j, -3.37, j === 1 ? 7 : 13);
+      }
+      jug(-10.8, 1.39, -3.35, 0.51, jade);
+      pot(-11.94, 3.22, -3.46, 0.4, clay, 2);
+    });
+    item('desk', () => {
+      table(-10.33, -0.45, 2.87, 0.98, 1.33);
+      stool(-10.31, 0.81);
+      lamp(-11.34, 0.99, -0.64, 1.32);
+      books(-9.61, 0.99, -0.76, 4);
+      for (const s of [-1, 1]) {
+        box(cream, -10.32 + s * 0.24, 1.03, -0.18, 0.47, 0.067, 0.62, 0, 0, s * 0.075);
+        for (let i = 0; i < 6; i++) box(wood, -10.32 + s * 0.24, 1.08, -0.39 + i * 0.078, 0.3, 0.01, 0.014);
+      }
+    });
+  }
+  function decorate(house) {
+    level = house.level;
+    for (const { group, enabled } of layers) group.visible = enabled(house);
+  }
   const sun = own(new T.DirectionalLight(0xffe0a3, 2)),
     sky = new T.HemisphereLight(0xffefe1, 0xb18b97, 1.28);
   sun.position.set(-4, 10, -5);
@@ -743,7 +924,7 @@ export async function createInterior(
   world.background = new T.Color(0x211721);
   // Match the farm's shader variants for the shared farmer and plant materials.
   world.fog = new T.FogExp2(0xffdeb8, 0.001);
-  world.add(sun, sky);
+  world.add(sun, sky, sun.target);
   function light(x, y, z, color, d) {
     let l = new T.PointLight(color, 2, d, 1.65);
     l.position.set(x, y, z);
@@ -791,10 +972,15 @@ export async function createInterior(
   }
   function frame(t, running, x, z) {
     const follow = Math.max(0.04, 1 - camera.aspect * 0.63);
-    const cx = x * follow,
+    const pan = x > 0 ? level >= 1 : level >= 2;
+    const cx = x * follow + (pan ? (1 - follow) * Math.sign(x) * Math.max(0, Math.abs(x) - 3.6) : 0),
       cz = 0.12 + z * 0.083;
     camera.position.set(cx + 0.91, 16.2, cz + 21.35);
     camera.lookAt(cx, 1.19, cz);
+    if (!furnish) {
+      sun.position.x = cx - 4;
+      sun.target.position.x = cx;
+    }
     room.frame?.(t, mode, hearth);
     for (let i = 0; i < 80; i++) {
       const h = (i * 1.37 + t * 0.19) % 3.3;
@@ -830,17 +1016,22 @@ export async function createInterior(
         arrival: entrance.returnAt,
       },
     ],
+    decorate: furnish ? undefined : decorate,
+    occupied: (id, x, z) => solid.some((box) => box[4].name === id && overlaps(box, x, z)),
     help: room.help,
     objects: room.objects,
     indoor: true,
     fov: (a) => Math.min(26, Math.max(21.7, 35.4 / a)),
     floor: () => 0.032,
     walk: (x, z) =>
-      Math.abs(x) < 6.61 &&
+      (Math.abs(x) < 6.61 ||
+        ((x > 0 ? level >= 1 : level >= 2) &&
+          Math.abs(x) < 12.59 &&
+          (Math.abs(x) > 7.54 || (z > 0.34 && z < 1.91)))) &&
       z > -3.71 &&
       z < 4 &&
       (z < 3.67 || Math.abs(x) < 0.79) &&
-      !solid.some(([a, b, w, d]) => Math.abs(x - a) < w && Math.abs(z - b) < d),
+      !solid.some((box) => box[4].visible && overlaps(box, x, z)),
     dispose() {
       world.clear();
       for (const resource of owned) resource.dispose();

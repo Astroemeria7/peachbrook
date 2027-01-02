@@ -211,18 +211,6 @@
       background: #fff7dc;
       transform: rotate(225deg);
     }
-    #fade {
-      position: fixed;
-      inset: 0;
-      z-index: 5;
-      pointer-events: none;
-      background: #211522;
-      opacity: 0;
-      transition: opacity 120ms ease-in-out;
-    }
-    #fade.closed {
-      opacity: 1;
-    }
     #start {
       position: absolute;
       inset: 0;
@@ -303,10 +291,9 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="market.css?v=8" />
+  <link rel="stylesheet" href="market.css?v=9" />
   <output id="fps" hidden>… FPS</output>
   <div id="hover" hidden></div>
-  <div id="fade" aria-hidden="true"></div>
   <div id="start">桃溪牧语</div>
   <header>
     <span class="label"
@@ -388,12 +375,12 @@
     </div>
     <div id="receipt" role="status"></div>
   </dialog>
-  <script src="flock.js?v=3"></script>
+  <script src="flock.js?v=4"></script>
   <script src="fishing.js?v=2"></script>
-  <script src="market.js?v=9"></script>
+  <script src="market.js?v=10"></script>
   <script src="music.js?v=1"></script>
   <script src="three.min.js"></script>
   <script src="art.js?v=4"></script>
   <script src="farmer.js?v=6"></script>
-  <script src="farm.js?v=15"></script>
+  <script src="farm.js?v=16"></script>
 </html>

@@ -586,7 +586,7 @@ body:has(#market[open]) footer {
 }
 #market .plotsMenu {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 #market .plotsMenu button {
@@ -809,4 +809,46 @@ body:has(#market[open]) footer {
   #market .ledger .fieldDrawing i {
     height: 12px;
   }
+}
+
+#market .floorPlan {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  gap: 3px;
+}
+#market .floorPlan button {
+  flex-direction: column;
+  padding: 10px 2px;
+  border-radius: 5px;
+  font-size: 14px;
+  background: #f3dfba;
+  border: 1px dashed #b38654;
+  box-shadow: none;
+}
+#market .floorPlan button:nth-child(2) {
+  padding-block: 18px;
+}
+#market .floorPlan button[aria-pressed='true'] {
+  background: #356957;
+  color: #fff2cc;
+  border: 1px solid #1f463d;
+}
+#market .floorPlan small {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+  font-weight: normal;
+}
+#market .installed {
+  background: #ebdfc1;
+  border-radius: 7px;
+  font-size: 14px;
+  padding: 13px 10px;
+  display: flex;
+  justify-content: space-between;
+  color: #684c31;
+}
+#market .installed b {
+  color: #346851;
 }
