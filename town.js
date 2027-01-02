@@ -1,5 +1,18 @@
 // 溪桥镇 · the market street beyond the east bridge.
-export async function createTown({ T, paint, tex, pause, aura, art, camera, foliage, outside, say, speak }) {
+export async function createTown({
+  T,
+  paint,
+  tex,
+  pause,
+  aura,
+  art,
+  camera,
+  foliage,
+  outside,
+  say,
+  speak,
+  player,
+}) {
   const world = new T.Scene(),
     owned = new Set(),
     textures = [],
@@ -926,18 +939,24 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
   }
   await pause();
   // Instanced townspeople with breathing, blinking and a greeting gesture.
+  // Keep jobs independent of the cast so existing land and livestock saves still work.
   const people = [];
-  function resident(name, x, z, color, hair, baker, lines, service) {
+  function resident(name, x, z, hair, lines, service) {
+    let line = 0;
     const person = {
       name,
-      service,
       x,
       z,
-      color,
       hair,
-      baker,
+      service,
+      height: 1.64,
+      stepAside: 0,
+      offset: 0,
       wave: -10,
       chat() {
+        // Peek out from behind the farmer. Keep the original service radius.
+        const dx = player.x - x;
+        person.stepAside = player.z > z && abs(dx) < 0.66 ? (dx > 0 ? -1 : 1) * (0.64 - abs(dx) * 0.87) : 0;
         person.wave = performance.now() * 0.001;
         speak(person, name, lines[line++ % lines.length]);
       },
@@ -945,60 +964,126 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     people.push(person);
     shade(x, z, 1.25, 0.81);
     block(x, z, 0.36, 0.29);
-    let line = 0;
     objects.push({
       person,
-      box: [x, z, 0.71, 0.46, baker ? 1.91 : 1.53],
+      box: [x, z, 0.78, 0.56, person.height],
       label: service ? name + (service === 'land' ? ' · 开垦' : ' · 买动物') : '交谈',
       use: person.chat,
     });
   }
-  resident('阿栗', -7.11, -1.855, 0xcd5944, 0x703624, true, [
-    '今天第一炉面包刚出炉，还是热的。',
-    '今天的面包里，我偷偷多放了一勺蜂蜜。',
+  resident('伊丽莎白', -7.11, -1.855, null, [
+    [
+      '（举牌）桂先生去进货了。',
+      '桂さんは仕入れ中です。',
+      '那现在店里卖种子的是谁？',
+      'じゃ、今店で種を売ってるのは誰だ？',
+    ],
+    [
+      '（翻面）进的是午饭。',
+      '仕入れるのは昼ご飯です。',
+      '一块牌子还留了个悬念啊。',
+      '裏にオチを用意してたのかよ。',
+    ],
+    [
+      '（举牌）招人。会写字，手臂有力。',
+      '求人。字が書けて、腕力のある方。',
+      '你连举牌都想外包吗？',
+      '看板持ちまで外注する気か？',
+    ],
   ]);
   resident(
-    '小芹',
+    '冲田总悟',
     7.283,
     -1.815,
-    teal,
-    0x553327,
-    false,
-    ['小牛睡着的时候，耳朵还在一抖一抖的。', '傍晚来广场吧，灯光落在水里特别好看。'],
+    0xbc6e36,
+    [
+      [
+        '这只小猪一听见土方先生的脚步声就装睡。',
+        'この子豚、土方さんの足音で寝たふりするんでさァ。',
+        '跟谁学的，我大概知道了。',
+        '誰に教わったか、だいたい分かった。',
+      ],
+      [
+        '旦那，买只鸡吧。每天五点准时叫副长起床。',
+        '旦那、朝五時に副長をたたき起こす鶏、どうです？',
+        '你想让我把鸡养在他枕头边？',
+        '枕元で飼えってのか？',
+      ],
+    ],
     'livestock',
   );
   resident(
-    '禾叔',
+    '土方十四郎',
     -4.217,
     2.735,
-    0x49658e,
-    0x62433a,
-    false,
-    ['今年的苹果长得好，连小鸟也惦记着。', '昨夜下过雨，泥土还是香的。'],
+    0x212238,
+    [
+      [
+        '这块地日照好。种上卷心菜，配一圈蛋黄酱。',
+        'ここは日当たりがいい。キャベツを植えて、周りにマヨをだな。',
+        '你画的到底是地契还是菜单？',
+        'お前が描いてんの、地図か献立か？',
+      ],
+      [
+        '总悟说要给我留块清静的地。',
+        '総悟が静かな土地を取っといてくれたんだが。',
+        '鸡舍正中间那块？',
+        '鶏小屋のど真ん中のあれか？',
+      ],
+    ],
     'land',
   );
-  resident('桃子', -18.58, -1.74, 0xdc7935, 0x753632, false, [
-    '松伯给我刻了只小鸭，一入水就翻肚皮。',
-    '我把最大的苹果留给守桥的铜兔了。',
+  resident('近藤勋', -18.58, -1.74, 0x47271e, [
+    [
+      '阿妙说我像家人一样，让我从后门进。',
+      'お妙さんが家族みたいに裏口から入ってくれって！',
+      '那扇门上写着面粉搬入口。',
+      'あそこ、小麦粉の搬入口って書いてあったぞ。',
+    ],
+    [
+      '我在给面包房排队。第一名！',
+      'パン屋の行列、俺が一番乗りだ！',
+      '你都排到明天那一队了。',
+      'もう明日の列に並んでんだろ。',
+    ],
   ]);
-  resident('阿舟', 18.52, 1.71, 0x456578, 0x3d2943, false, [
-    '风一吹，茶屋的灯笼就像两尾小金鱼。',
-    '听说对着池里的鱼许愿，第一场春雨就会捎来回信。',
+  resident('长谷川泰三', 18.52, 1.71, 0x493438, [
+    [
+      '阿银，我终于找到了适合我的工作。给长椅压阵。',
+      '銀さん、やっと天職を見つけたよ。ベンチの重しだ。',
+      '有工资吗，MADAO？',
+      '給料出んのか、マダオ？',
+    ],
+    [
+      '昨天捡到一张招聘单，今天就来应聘了。',
+      '昨日求人の紙を拾ってさ、今日面接に来たんだ。',
+      '长谷川，那是我贴的寻猫启事。',
+      '長谷川さん、それ俺の迷い猫の張り紙。',
+    ],
+    [
+      '你那边还缺人吗？有副墨镜，能当稻草人。',
+      '農場、人手足りてる？　グラサン付きのかかし、どう？',
+      '先把你肩上的麻雀赶走吧。',
+      'まず肩のスズメを追っ払おうか。',
+    ],
   ]);
-  const locals = own(new T.InstancedMesh(sphere, base, people.length * 38));
+  const locals = own(new T.InstancedMesh(sphere, base, people.length * 52));
   locals.frustumCulled = false;
   world.add(locals);
   const pigment = new T.Color();
   function animateResidents(t) {
     let n = 0;
     for (let i = 0; i < people.length; i++) {
-      const { x, z, hair, color, baker, wave } = people[i],
+      const { x, z, hair, name, wave } = people[i],
         a = t * 2.5 + i * 1.96,
-        y = 0.999 + 0.016 * sin(a),
+        y = 1.04 + 0.016 * sin(a),
         v = performance.now() * 0.001 - wave;
       const hi = v >= 0 && v < 1.68 ? Math.min(1, v * 4, (1.68 - v) * 4) : 0;
+      const slide = T.MathUtils.smoothstep(Math.min(v, 3.4 - v), 0, 0.27);
+      const offset = (people[i].offset = people[i].stepAside * slide);
+      const bounce = abs(people[i].stepAside) * 0.088 * sin(slide * PI);
       function part(c, dx, h, dz, w, hgt, d, rot = 0) {
-        pivot.position.set(x + dx, h, z + dz);
+        pivot.position.set(x + offset + dx, h + bounce, z + dz);
         pivot.rotation.set(0, 0, rot);
         pivot.scale.set(w, hgt, d);
         pivot.updateMatrix();
@@ -1006,65 +1091,121 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
         if (!colorsReady) locals.setColorAt(n, pigment.set(c));
         n++;
       }
-      part(color, 0, y - 0.445, 0, 0.479, 0.595, 0.403);
-      part(baker ? cream : gold, 0, y - 0.397, 0.156, 0.282, 0.386, 0.092);
-      part(hair, 0, y + 0.103, -0.045, 0.724, 0.731, 0.671);
-      part(0xf2ad77, 0, y, 0.094, 0.675, 0.63, 0.58);
-      for (let s of [-1, 1]) {
-        part(dark, 0.119 * s, 0.164, 0.047, 0.21, 0.295, 0.29);
-        part(hair, s * 0.204, y + 0.253, 0.267, 0.298, 0.239, 0.18, s * 0.49);
-        part(
-          0x311925,
-          0.124 * s,
-          y + 0.032,
-          0.37,
-          0.072,
-          0.127 * (1 - 0.96 * Math.pow(Math.max(0, cos(a * 0.8)), 68)),
-          0.039,
-        );
-        part(0xf38364, 0.201 * s, y - 0.03, 0.326, 0.089, 0.048, 0.042);
+      const ink = 0x221c2c,
+        ivory = 0xfff5df,
+        skin = 0xffb885;
+      if (name === '伊丽莎白') {
+        part(ivory, 0, y - 0.233, 0, 0.886, 1.386, 0.783);
+        part(ivory, 0, y - 0.64, 0, 0.933, 0.485, 0.814);
+        for (const s of [-1, 1]) {
+          part(0xfe9933, s * 0.19, 0.108, 0.089, 0.354, 0.182, 0.445);
+          part(ivory, s * 0.413, y - 0.416 + hi * 0.16, 0.019, 0.17, 0.47, 0.19, s * (0.26 + 0.54 * hi));
+          part(ink, s * 0.167, y + 0.12, 0.311, 0.168, 0.177, 0.093);
+          part(0xffffff, s * 0.167, y + 0.12, 0.34, 0.135, 0.14, 0.082);
+          part(ink, s * 0.169, y + 0.12, 0.381, 0.043, 0.047, 0.024);
+          for (let j = -1; j <= 1; j++)
+            part(ink, s * 0.167 + j * 0.047, y + 0.21, 0.314, 0.016, 0.068, 0.025, -j * 0.5);
+        }
+        for (const s of [-1, 1])
+          part(s === 1 ? 0xffca12 : 0xf09712, 0, y - 0.025 + s * 0.045, 0.404, 0.365, 0.105, 0.174);
+        // A double-sided wooden placard with a little sprout.
+        const h = y - 0.365 + 0.54 * hi;
+        part(walnut, 0.51, h - 0.208, 0.183, 0.048, 0.52, 0.047);
+        part(oak, 0.51, h, 0.213, 0.462, 0.318, 0.054);
+        part(cream, 0.51, h, 0.24, 0.419, 0.276, 0.034);
+        for (const s of [-1, 1]) part(0x478345, 0.51 + s * 0.045, h, 0.267, 0.067, 0.13, 0.024, -s * 0.89);
+        continue;
+      }
+      const madao = name === '长谷川泰三',
+        kondo = name === '近藤勋',
+        okita = name === '冲田总悟';
+      const uniform = madao ? 0xe6cb96 : 0x1e2135;
+      part(uniform, 0, y - 0.493, 0, kondo ? 0.62 : 0.532, 0.735, 0.447);
+      part(madao ? 0xc45839 : ivory, 0, y - 0.431, 0.18, 0.224, 0.413, 0.105);
+      part(hair, 0, y + 0.097, -0.053, 0.765, 0.782, 0.749);
+      part(skin, 0, y, 0.079, 0.715, 0.643, 0.622);
+      for (const s of [-1, 1]) {
+        part(ink, 0.126 * s, 0.153, 0.047, 0.22, 0.302, 0.3);
+        part(madao ? 0xa88058 : gold, s * 0.123, y - 0.475, 0.196, 0.034, 0.487, 0.041, -s * 0.19);
+        part(hair, s * 0.311, y + 0.109, 0.13, 0.152, 0.326, 0.228, s * 0.17);
+        if (!madao) {
+          part(
+            ink,
+            0.126 * s,
+            y + 0.029,
+            0.375,
+            0.074,
+            0.124 * (1 - 0.96 * Math.pow(Math.max(0, cos(a * 0.8)), 68)),
+            0.044,
+          );
+          part(ivory, s * 0.121, y + 0.06, 0.398, 0.023, 0.028, 0.017);
+          part(
+            hair,
+            s * 0.14,
+            y + 0.139,
+            0.36,
+            0.156,
+            kondo ? 0.051 : 0.028,
+            0.038,
+            s * (okita ? 0.02 : 0.245),
+          );
+        } else {
+          part(0x191727, s * 0.143, y + 0.038, 0.37, 0.317, 0.173, 0.083);
+          part(0x797389, s * 0.19, y + 0.057, 0.408, 0.079, 0.019, 0.014, 0.41);
+        }
         const f = s === 1 ? hi : 0;
         part(
-          cream,
-          s * (0.235 + 0.046 * f),
+          uniform,
+          s * (0.265 + 0.046 * f),
           y - 0.425 + 0.117 * f,
           0,
-          0.16,
-          0.359,
-          0.17,
+          0.186,
+          0.38,
+          0.201,
           s * (0.264 + 0.854 * f),
         );
         part(
-          0xf3b277,
-          s * (0.296 + 0.15 * f + 0.054 * f * sin(v * 18)),
+          skin,
+          s * (0.311 + 0.15 * f + 0.054 * f * sin(v * 18)),
           y - 0.571 + 0.361 * f,
-          0.131,
+          0.118,
           0.157,
           0.174,
           0.16,
         );
+        if (kondo || madao)
+          for (let j = 0; j < 4; j++)
+            part(hair, s * (0.02 + 0.048 * j), y - 0.23 + j * 0.016, 0.292, 0.017, 0.055, 0.025, s * 0.23);
       }
-      part(0x833631, 0, y - 0.093, 0.367, 0.064, 0.032, 0.021);
-      for (const sign of [-1, 1]) {
-        part(cream, sign * 0.12, y + 0.057, 0.393, 0.029, 0.034, 0.017);
-        if (i === 1) part(hair, sign * 0.315, y - 0.021, 0.119, 0.131, 0.351, 0.211);
-      }
-      if (i === 2) part(hair, 0, y - 0.064, 0.353, 0.18, 0.063, 0.057);
-      if (baker) {
-        part(cream, 0, y + 0.368, -0.014, 0.744, 0.207, 0.656);
-        for (let j = -1; j <= 1; j++)
-          part(0xffedca, j * 0.218, y + 0.528 - 0.05 * abs(j), 0, 0.435, 0.379, 0.55);
+      part(0x833631, 0, y - 0.099, 0.377, 0.088, 0.027 + hi * 0.044, 0.021);
+      if (madao || kondo) {
+        for (let j = -3; j <= 3; j++)
+          part(hair, 0.096 * j, y + 0.373 - 0.013 * j * j, 0.092, 0.173, 0.296, 0.339, -j * 0.25 - 0.2);
+        if (kondo) part(hair, 0, y - 0.24, 0.284, 0.193, 0.122, 0.071);
+        else part(ink, 0, y + 0.057, 0.383, 0.151, 0.036, 0.033);
       } else {
-        part(
-          i === 3 ? gold : i === 4 ? teal : i === 1 ? hair : slate,
-          0,
-          y + 0.341,
-          -0.015,
-          0.751,
-          0.363,
-          0.72,
-        );
-        part(i === 1 ? red : slate, 0.19, y + 0.399, 0.246, 0.246, 0.113, 0.174);
+        for (let j = -3; j <= 3; j++)
+          part(
+            hair,
+            0.087 * j,
+            y + 0.293 - 0.009 * j * j,
+            0.277,
+            0.168,
+            0.317,
+            0.195,
+            okita ? -0.26 : j * 0.24,
+          );
+        if (okita) {
+          part(0xb32729, 0, y + 0.373, 0.322, 0.629, 0.191, 0.112);
+          for (const s of [-1, 1]) {
+            part(ivory, s * 0.143, y + 0.373, 0.376, 0.166, 0.105, 0.044, -s * 0.24);
+            part(ink, s * 0.13, y + 0.372, 0.399, 0.047, 0.071, 0.031);
+          }
+        } else {
+          part(hair, 0.029, y + 0.21, 0.365, 0.092, 0.302, 0.085, -0.21);
+          part(0xffeb9a, -0.293, y - 0.567, 0.237, 0.163, 0.305, 0.122, -0.13);
+          part(red, -0.274, y - 0.387, 0.236, 0.085, 0.092, 0.078);
+        }
       }
     }
     locals.count = n;
@@ -1191,6 +1332,11 @@ export async function createTown({ T, paint, tex, pause, aura, art, camera, foli
     lighting,
     textures,
     objects,
+    petSpace(x, z) {
+      // Keep the space directly in front of a resident clear for conversation.
+      for (const a of people) if (abs(x - a.x) < 1.05 && abs(z - a.z) < 0.74) return false;
+      return true;
+    },
     fov: (aspect) => Math.max(27.72, Math.min(35, 42 / aspect)),
     doors: [
       {

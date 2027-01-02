@@ -963,15 +963,15 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
     carpenter = id === 'woodshop',
     host = id === 'teahouse',
     scale = 1.15;
-  const body = [x, z, 1, 0.71, baker ? 2.08 : 1.88];
-  const person = { merchant: id, baker, x, z, height: body[4] + 0.04, wave: -10, targets: [body, counter] };
+  const body = [x, z, 1, 0.71, host || carpenter ? 2.04 : 1.88];
+  const person = { merchant: id, x, z, height: body[4] + 0.04, wave: -10, targets: [body, counter] };
   for (const box of person.targets)
     room.objects.push({
       person,
       box,
       merchant: true,
       workshop: smith,
-      label: smith ? '阿砚 · 打造' : '店主',
+      label: smith ? '高杉晋助 · 打造' : '店主',
     });
   block(x, z, 0.56, 0.46);
   shadow(x, z, 1.4, 0.91);
@@ -981,20 +981,18 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
   world.add(mesh);
   const pivot = new T.Object3D(),
     tint = new T.Color();
-  const hair = carpenter ? 0x98816b : host ? 0x31202e : baker ? 0x8b4123 : 0x532f31,
-    cloth = smith
-      ? 0x934a31
-      : seeds
-        ? 0x648738
-        : carpenter
-          ? 0x35567d
-          : host
-            ? 0xa24061
-            : baker
-              ? 0xb13e2c
-              : 0x267d73,
-    skin = 0xffbe89,
-    ivory = 0xfff1ce;
+  // Hair, kimono and collar colours for each shop, keyed by the persistent shop id.
+  const [hair, cloth, trim] = {
+    seedshop: [0x211d35, 0x2b5190, 0xf9eed4],
+    bakery: [0x693024, 0xffa1ac, 0xbb2948],
+    woodshop: [0x52271c, 0xbc292e, 0x191c30],
+    florist: [0x9675c2, 0xeaf3ff, 0x4b289f],
+    teahouse: [0x2d2635, 0x414451, 0xcab88f],
+    smithy: [0x332241, 0x652e78, 0xf6ba52],
+  }[id];
+  const skin = 0xffc292,
+    ivory = 0xfff1ce,
+    ink = 0x251b29;
   const { sin, cos } = Math;
   let count,
     painted = false;
@@ -1015,13 +1013,14 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
     const eye = 0.119 * (1 - 0.935 * Math.pow(Math.max(0, cos(t * 1.28)), 94));
     for (const s of [-1, 1]) piece(0x4c2822, 0.128 * s, 0.131, 0.055, 0.224, 0.26, 0.289);
     piece(cloth, 0, y - 0.483, 0, 0.605, 0.726, 0.476);
-    piece(ivory, 0, y - 0.511, 0.147, 0.432, 0.496, 0.242);
+    for (const s of [-1, 1]) piece(trim, s * 0.075, y - 0.416, 0.217, 0.089, 0.411, 0.094, -s * 0.586);
+    piece(trim, 0, y - 0.582, 0.134, 0.543, 0.127, 0.197);
     piece(hair, 0, y + 0.111, -0.066, 0.842, 0.814, 0.756);
     piece(skin, 0, y, 0.082, 0.754, 0.664, 0.644);
     for (const s of [-1, 1]) {
       const f = s > 0 ? greet : 0;
       piece(
-        ivory,
+        cloth,
         s * (0.276 + 0.102 * f),
         y - 0.415 + 0.129 * f,
         0.073,
@@ -1043,70 +1042,79 @@ function addKeeper({ T, world, own, sphere, block, shadow, id }, room, x, z, cou
       piece(0x301a24, 0.132 * s, y + 0.028, 0.388, 0.073, eye, 0.052);
       piece(0xfff7cb, 0.132 * s, y + 0.04 + eye * 0.17, 0.414, 0.023, 0.27 * eye, 0.012);
       piece(0xec8064, 0.216 * s, y - 0.055, 0.342, 0.102, 0.054, 0.05);
-      if (id === 'florist') {
-        for (let j = 0; j < 3; j++)
-          piece(hair, s * (0.36 - 0.022 * j), y + 0.061 - 0.146 * j, 0.093, 0.181 - j * 0.026, 0.224, 0.236);
-        piece(0xffbf39, s * 0.316, y - 0.282, 0.111, 0.137, 0.08, 0.156);
-      }
     }
-    piece(0x762b27, 0, y - 0.083, 0.397, 0.085, 0.026 + 0.039 * greet, 0.026);
-    piece(hair, -0.031, y + 0.284, 0.276, 0.474, 0.201, 0.251, 0.206);
-    if (seeds) {
-      piece(0xc38936, 0, y + 0.324, 0, 0.997, 0.093, 0.96);
-      piece(0xf6cc75, 0, y + 0.415, 0, 0.74, 0.326, 0.73);
-      piece(0x799642, 0, y + 0.395, 0, 0.784, 0.129, 0.766);
-      piece(0xfed150, 0.281, y + 0.409, 0.275, 0.16, 0.175, 0.159);
-      piece(0xc76529, 0, y - 0.484, 0.26, 0.296, 0.21, 0.068);
-    } else if (smith) {
-      piece(0x353c4a, 0, y + 0.34, 0.042, 0.94, 0.29, 0.84);
-      for (const s of [-1, 1]) {
-        piece(0xd59643, s * 0.18, y + 0.318, 0.398, 0.338, 0.265, 0.138);
-        piece(0x457580, s * 0.18, y + 0.318, 0.443, 0.245, 0.18, 0.097);
+    piece(host ? 0x9c2439 : 0x762b27, 0, y - 0.095, 0.397, host ? 0.126 : 0.085, 0.03 + 0.039 * greet, 0.026);
+    // Hair silhouettes stay above the counter even in the smallest shops.
+    if (carpenter) {
+      for (let j = -3; j <= 3; j++) {
+        piece(hair, j * 0.117, y + 0.398 - 0.02 * j * j, 0.137, 0.27, 0.314, 0.42);
+        piece(hair, j * 0.106 + 0.018, y + 0.285 - 0.011 * j * j, 0.302, 0.194, 0.202, 0.182);
       }
-      piece(0x523a32, 0, y - 0.516, 0.199, 0.58, 0.56, 0.19);
-      piece(0xffc55b, 0.155, y - 0.418, 0.297, 0.08, 0.08, 0.031);
-    } else if (carpenter) {
-      piece(0x294568, 0, y + 0.369, 0, 0.88, 0.34, 0.79);
-      piece(0x41648a, 0, y + 0.284, 0.286, 0.901, 0.082, 0.43);
-      piece(0xb1a28d, 0, y - 0.199, 0.28, 0.51, 0.261, 0.236);
-      for (const s of [-1, 1]) piece(0xf2cca1, s * 0.14, y - 0.104, 0.393, 0.274, 0.097, 0.091, s * 0.171);
-      piece(0xdda644, 0.23, y - 0.44, 0.173, 0.076, 0.39, 0.113, 0.17);
+      for (const s of [-1, 1]) {
+        piece(hair, 0.384 * s, y + 0.112, 0.117, 0.202, 0.325, 0.273);
+        piece(ink, 0.158 * s, y + 0.041, 0.413, 0.312, 0.208, 0.084, s * 0.095);
+        piece(0x98593e, 0.158 * s, y + 0.041, 0.444, 0.255, 0.155, 0.041, s * 0.095);
+        piece(0xf2b676, 0.2 * s, y + 0.069, 0.463, 0.079, 0.023, 0.012, 0.44);
+      }
+      piece(ink, 0, y + 0.05, 0.421, 0.139, 0.03, 0.045);
+      piece(ink, 0, y - 0.275, 0.258, 0.639, 0.174, 0.25);
+    } else if (smith) {
+      // Left eye bandage and gold butterfly embroidery.
+      piece(ivory, 0.112, y + 0.073, 0.397, 0.52, 0.137, 0.042, 0.16);
+      piece(ivory, 0.151, y - 0.011, 0.394, 0.35, 0.122, 0.047, 0.14);
+      piece(hair, -0.17, y + 0.314, 0.258, 0.521, 0.236, 0.221, 0.34);
+      for (let j = -1; j <= 3; j++)
+        piece(hair, 0.082 * j, y + 0.242 - 0.026 * j, 0.36, 0.133, 0.369, 0.109, 0.432);
+      for (const s of [-1, 1]) {
+        piece(trim, -0.14 + 0.04 * s, y - 0.406, 0.26, 0.089, 0.134, 0.045, s * -0.67);
+        piece(trim, -0.14 + 0.03 * s, y - 0.48, 0.26, 0.068, 0.076, 0.033, s * 0.64);
+      }
     } else if (host) {
-      piece(hair, 0, y + 0.479, -0.081, 0.488, 0.462, 0.489);
-      piece(0xffbc49, 0, y + 0.43, 0.118, 0.66, 0.053, 0.084, 0.3);
-      for (let i = 0; i < 5; i++)
-        piece(
-          0xff96a1,
-          0.271 + 0.082 * sin(i * 1.257),
-          y + 0.36 + 0.081 * cos(i * 1.257),
-          0.24,
-          0.12,
-          0.12,
-          0.115,
-        );
-      piece(0xffdd70, 0.27, y + 0.361, 0.299, 0.106, 0.107, 0.093);
-      piece(0xf4be57, 0, y - 0.515, 0.164, 0.58, 0.14, 0.16);
+      piece(hair, 0, y + 0.454, -0.124, 0.573, 0.431, 0.538);
+      piece(hair, -0.059, y + 0.318, 0.213, 0.66, 0.261, 0.289, 0.17);
+      piece(0xe2b555, 0.075, y + 0.461, 0.114, 0.732, 0.044, 0.059, -0.21);
+      piece(0xac3438, 0.409, y + 0.39, 0.115, 0.104, 0.101, 0.102);
+      for (const s of [-1, 1]) {
+        piece(ink, 0.155 * s, y + 0.139, 0.364, 0.186, 0.028, 0.042, s * 0.19);
+        piece(0xbb7056, s * 0.21, y - 0.074, 0.356, 0.017, 0.094, 0.026, s * 0.54);
+      }
     } else if (baker) {
-      piece(ivory, 0, y + 0.367, 0, 0.873, 0.262, 0.755);
-      for (let i = -1; i <= 1; i++)
-        piece(0xfff4db, i * 0.24, y + 0.535 - 0.05 * Math.abs(i), 0, 0.475, 0.441, 0.624);
-      piece(cloth, 0, y - 0.311, 0.247, 0.255, 0.106, 0.102);
+      piece(hair, 0.348, y + 0.363, -0.132, 0.345, 0.407, 0.412);
+      piece(hair, 0.389, y + 0.136, -0.191, 0.241, 0.517, 0.288, 0.26);
+      piece(cloth, 0.314, y + 0.397, 0.072, 0.247, 0.157, 0.2, 0.46);
+      piece(hair, -0.073, y + 0.304, 0.297, 0.526, 0.214, 0.191, 0.279);
+      for (const s of [-1, 1]) piece(hair, 0.331 * s, y + 0.049, 0.155, 0.092, 0.469, 0.11, 0.13 * s);
+      for (let j = 0; j < 5; j++)
+        piece(
+          ivory,
+          -0.204 + 0.052 * cos(1.257 * j),
+          y - 0.49 + 0.052 * sin(1.257 * j),
+          0.179,
+          0.062,
+          0.07,
+          0.055,
+        );
     } else {
-      piece(hair, 0, y + 0.317, 0, 0.779, 0.38, 0.709);
-      for (let i = -2; i <= 2; i++) {
-        const dx = i * 0.143,
-          dy = y + 0.419 - 0.024 * i * i;
-        for (let j = 0; j < 5; j++)
-          piece(
-            i % 2 ? 0xff838e : ivory,
-            dx + 0.056 * cos(j * 1.257),
-            dy + 0.056 * sin(j * 1.257),
-            0.28,
-            0.091,
-            0.096,
-            0.096,
-          );
-        piece(0xfaa934, dx, dy, 0.327, 0.081, 0.081, 0.073);
+      piece(hair, 0, y - 0.057, -0.179, 0.831, 1.19, 0.559);
+      for (const s of [-1, 1]) {
+        piece(hair, s * 0.371, y - 0.156, 0.102, 0.145, 0.799, 0.193, s * 0.109);
+        piece(hair, s * 0.152, y + 0.277, 0.29, 0.344, 0.182, 0.164, s * 0.306);
+      }
+      if (seeds) {
+        piece(hair, -0.052, y + 0.19, 0.366, 0.072, 0.282, 0.072, -0.19);
+        piece(ivory, -0.229, y - 0.403, 0.172, 0.183, 0.401, 0.124, 0.37);
+      } else {
+        for (let j = -2; j <= 2; j++) piece(hair, j * 0.092, y + 0.244, 0.333, 0.137, 0.223, 0.115, -0.266);
+        piece(trim, 0, y - 0.251, 0.283, 0.682, 0.23, 0.247);
+        const frame = 0xc11e4d;
+        for (const s of [-1, 1]) {
+          for (const k of [-1, 1]) {
+            piece(frame, s * 0.151, y + 0.026 + k * 0.074, 0.427, 0.293, 0.029, 0.027);
+            piece(frame, s * 0.151 + k * 0.132, y + 0.026, 0.427, 0.028, 0.168, 0.028);
+          }
+          piece(frame, s * 0.291, y + 0.035, 0.296, 0.036, 0.035, 0.296);
+        }
+        piece(frame, 0, y + 0.048, 0.428, 0.087, 0.029, 0.029);
       }
     }
     mesh.count = count;

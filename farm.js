@@ -1010,6 +1010,7 @@ async function begin() {
       const bird = flock.birds[i];
       hero.userData.perform(bird.lastCare === day ? 'pet' : 'feed', h.getWorldPosition(new T.Vector3()));
       h.userData.petted = elapsed;
+      remark('care');
       const result = PeachFlock.visit(flock, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
     };
@@ -1282,24 +1283,47 @@ void main(){
   let speaking, speechTimer;
   function hush() {
     clearTimeout(speechTimer);
+    if (speaking) window.peachMusic?.silence();
     speaking = null;
     bubble.hidden = true;
   }
-  function speak(person, name, words) {
+  function conversation(lines) {
     hush();
     $('msg').style.opacity = '0';
-    speaking = person;
-    $('speaker').textContent = name;
-    $('words').textContent = words;
-    bubble.hidden = false;
-    positionBubble();
-    if (!person.merchant) speechTimer = setTimeout(hush, 4300);
+    function play(i) {
+      if (i === lines.length) return hush();
+      const [who, name, words, ja, clip] = lines[i];
+      speaking = who;
+      if (who.partner) who.wave = elapsed;
+      $('speaker').textContent = name;
+      $('words').textContent = words;
+      bubble.hidden = false;
+      positionBubble();
+      if (!speaking) return;
+      const next = () => {
+        if (speaking === who) play(i + 1);
+      };
+      const time = window.peachMusic?.line(name, ja, (delay = 0) => {
+        if (speaking !== who) return;
+        clearTimeout(speechTimer);
+        speechTimer = setTimeout(next, delay + (clip ? 110 : 410));
+      });
+      speechTimer = setTimeout(next, time ?? Math.max(2500, words.length * 180));
+    }
+    play(0);
+  }
+  function speak(person, name, line) {
+    const [words, ja, answer, reply] = line;
+    const lines = [[person, name, words, ja]];
+    if (answer) lines.push([farmer, '银时', answer, reply]);
+    conversation(lines);
   }
   function positionBubble() {
     if (!speaking) return;
-    const { x, z, baker } = speaking;
+    const x = speaking.x + (speaking.offset ?? 0),
+      z = speaking.z;
     if (!speaking.merchant && Math.hypot(p.x - x, p.z - z) > 3.25) return hush();
-    anchor.set(x, speaking.height ?? (baker ? 1.94 : 1.54), z).project(camera);
+    anchor.set(x, speaking.height ?? 1.54, z).project(camera);
     const sx = ((1 + anchor.x) * innerWidth) / 2,
       sy = ((1 - anchor.y) * innerHeight) / 2;
     const w = bubble.offsetWidth,
@@ -1362,6 +1386,7 @@ void main(){
   document.addEventListener('visibilitychange', () => {
     clockStamp = undefined;
     if (document.hidden) {
+      hush();
       fishing.cancel();
       finishBlend();
       save();
@@ -1398,6 +1423,183 @@ void main(){
     scene.add(edge);
     return { edge };
   });
+  const partners = createPartners(T, aura);
+  const farmer = {
+    get x() {
+      return p.x;
+    },
+    get z() {
+      return p.z;
+    },
+    get height() {
+      return p.y + 1.53;
+    },
+  };
+  const opening = [
+    [
+      farmer,
+      '银时',
+      '万事屋接了代管牧场的活。免房租，还包饭。',
+      'よろずやに牧場の管理依頼だ。家賃はタダ、メシ付き。',
+      'lead',
+    ],
+    [
+      partners.people[1],
+      '神乐',
+      '包饭？我要三条烤鱼，喵！',
+      'メシ付き？　焼き魚、三匹お願いするアル！　にゃっ！',
+      'sun',
+    ],
+    [
+      partners.people[0],
+      '新八',
+      '等一下，合同上怎么写着一人和两只宠物啊！',
+      'ちょっと！　契約書に一名とペット二匹って書いてありますよ！',
+      'ink',
+    ],
+    [farmer, '银时', '小声点，宠物免房租。', 'しーっ。ペットは家賃タダなんだよ。', 'lead'],
+  ];
+  const chats = {
+    hello: [
+      [
+        '银桑，能帮我推一下眼镜吗？爪子不方便。',
+        '銀さん、眼鏡を直してくれませんか？　この前足じゃ無理ですよ。',
+        '别摇尾巴，我对不准。',
+        'しっぽ振るな。手元が狂うだろ。',
+      ],
+      [
+        '床上那块有太阳的地方归我了阿鲁！',
+        'ベッドの日なたは私のものアル！',
+        '行，我跟牛商量一下。',
+        'よし、牛と交渉してくる。',
+      ],
+    ],
+    catch: [
+      [
+        '这一尾登记为收入，还是晚饭？',
+        'この一匹、売り上げですか、それとも晩ご飯？',
+        '记成招待费。招待咱仨。',
+        '接待費で。客は俺たちだ。',
+      ],
+      [
+        '这条鱼刚刚瞪我了。',
+        '今、この魚ににらまれたよ。',
+        '谁让你一直喊着烤鱼。',
+        '焼き魚って連呼するからだろ。',
+      ],
+    ],
+    mine: [
+      [
+        '爪子刨出来的矿石也算工钱吧？',
+        '前足で掘った分も給料に入りますよね？',
+        '算。再扣掉你的洗爪费。',
+        'ああ、足を洗う代金は引いとくぞ。',
+      ],
+      [
+        '刚才的回声叫我再吃一碗！',
+        '今のこだま、おかわりって言ったよ！',
+        '那是你自己的声音。',
+        'お前の声だよ。',
+      ],
+    ],
+    care: [
+      [
+        '牛有专人送饭。咱们呢？',
+        '牛には配膳係がいますけど、僕たちは？',
+        '咱们就是专人。',
+        '俺たちがその係だ。',
+      ],
+      [
+        '今天我教小鸡排队啦！',
+        'ひよこに並び方を教えたよ！',
+        '那你领饭的时候也排队。',
+        'じゃあ、お前も飯の時は並べ。',
+      ],
+    ],
+    field: [
+      [
+        '干活前的萝卜有三根，怎么就剩两根了？',
+        '作業前はカブが三つ。なんで今は二つなんですか？',
+        '质检用掉一根。',
+        '一個は品質検査だ。',
+      ],
+      ['我在地里埋了颗糖。', '畑にアメを一個埋めたよ。', '长出来的八成是蚂蚁。', 'たぶんアリが育つぞ。'],
+    ],
+    town: [
+      [
+        '买东西前，先听听钱包的意见吧。',
+        '買う前に財布の意見も聞きましょう。',
+        '它说想出去透透气。',
+        '外の空気が吸いたいってさ。',
+      ],
+      [
+        '我认得路，顺着面包味走！',
+        '道なら分かるよ。パンの匂いのほう！',
+        '明明是去铁匠铺啊。',
+        '鍛冶屋に行くんだけどな。',
+      ],
+    ],
+  };
+  let openingSeen = false;
+  try {
+    openingSeen = localStorage.getItem('peachbrook-trio') === '1';
+  } catch {}
+  let lastChat = -17,
+    topic = 'hello',
+    turn = 0,
+    changedAt = 0;
+  const counts = [0, 0];
+  function remark(id) {
+    topic = id;
+    changedAt = elapsed;
+  }
+  function banter(i, automatic = false) {
+    const a = partners.people[i];
+    const key = automatic ? topic : Object.keys(chats)[counts[i]++ % Object.keys(chats).length];
+    lastChat = elapsed;
+    topic = 'hello';
+    speak(a, a.name, chats[key][i]);
+  }
+  function chatter() {
+    if (
+      crossing ||
+      market.isOpen() ||
+      document.hidden ||
+      hero.userData.busy() ||
+      fishing.active ||
+      speaking ||
+      $('msg').style.opacity === '1'
+    )
+      return;
+    if (!openingSeen && active === farm && elapsed > 1 && window.peachMusic?.engaged()) {
+      return playOpening();
+    }
+    if (
+      openingSeen &&
+      elapsed - lastChat > 42 &&
+      elapsed - changedAt > 2.5 &&
+      elapsed - changedAt < 26 &&
+      topic !== 'hello'
+    ) {
+      banter(turn++ % 2, true);
+    }
+  }
+  for (const [i, a] of partners.people.entries()) {
+    a.label = a.name + ' · 交谈';
+    a.use = () => banter(i);
+  }
+  $('trio').onclick = () => {
+    if (fishing.active || market.isOpen() || crossing || hero.userData.busy()) return;
+    playOpening();
+  };
+  function playOpening() {
+    openingSeen = true;
+    lastChat = elapsed;
+    try {
+      localStorage.setItem('peachbrook-trio', '1');
+    } catch {}
+    conversation(opening);
+  }
   const fishing = PeachFishing.create({
     T,
     scene,
@@ -1406,34 +1608,52 @@ void main(){
     tex,
     waterPoint: [bank(jettyZ) - 0.19, 0.044, jettyZ],
     notice: say,
-    landFish(mode) {
-      const next = PeachFishing.land({ bag, coins, day, fish }, mode);
+    landFish(mode, castAt) {
+      const next = PeachFishing.land(
+        { bag, coins, day, fish, tools, water: active.spot.water, minutes: castAt },
+        mode,
+      );
       if (!next) return null;
-      if (mode === 'paid' && !persist({ ...next, tools, deliveries })) return { failed: true };
+      if (!persist({ ...next, tools, deliveries })) return { failed: true };
       ({ bag, coins, fish } = next);
+      remark('catch');
       const info = mode === 'release' ? ' · 放生' : mode === 'paid' ? ' · −' + PeachFishing.fee + ' G' : '';
       const badge = next.discovered ? '新发现 · ' : next.record ? '新纪录 · ' : '';
       refreshTime();
       say(
         badge +
+          (PeachFishing.species[next.id].rare ? '★ ' : '') +
           PeachMarket.nameOf(next.id) +
           ' ' +
           next.length +
           ' cm' +
-          info +
-          (mode === 'paid' || save() ? '' : ' · 未存档'),
+          info,
       );
       return next;
     },
   });
-  const fishingSpot = {
-    label: '钓鱼',
-    box: [jettyX + 0.1, jettyZ, 1.49, 1.4, 1.16],
-    use() {
-      if (fish.used < PeachFishing.allowance) fishing.begin('free');
-      else market.chooseBait();
-    },
-  };
+  function makeSpot(water, box, point) {
+    return {
+      water,
+      box,
+      point,
+      get label() {
+        return !fishing.active
+          ? '钓鱼'
+          : fishing.phase === 'bite'
+            ? '提竿！'
+            : fishing.phase === 'reel'
+              ? '收鱼'
+              : '等鱼';
+      },
+      use() {
+        hush();
+        if (fish.used < PeachFishing.allowance) fishing.begin('free', tools.rod, minutes);
+        else market.chooseBait();
+      },
+    };
+  }
+  const fishingSpot = makeSpot('farm', [jettyX + 0.1, jettyZ, 1.49, 1.4, 1.16], fishing.pool.toArray());
   // Persist a bit per vein alongside the item count. The cavern may be disposed at any time.
   const mining = {
     floors: PeachMarket.floors,
@@ -1464,6 +1684,7 @@ void main(){
             return say('未能存档，开采已取消');
           bag = nextBag;
           ore = nextOre;
+          remark('mine');
           say(PeachMarket.metals[key].name + ' +' + amount);
           invalidateLighting();
         },
@@ -1477,9 +1698,10 @@ void main(){
     hush,
     ready: () => !crossing && !hero.userData.busy() && !fishing.active,
     cast: (mode) => {
-      if (active === farm && within(fishingSpot)) fishing.begin(mode);
+      if (active.spot && within(active.spot)) fishing.begin(mode, tools.rod, minutes);
     },
     lock() {
+      hush();
       keys.clear();
       tapped = joy = mouse = null;
       hoverTag.hidden = true;
@@ -1513,7 +1735,7 @@ void main(){
       active === farm ? (p.z < -10 ? 'ranch' : 'farm') : roomIds.find((id) => scenes[id].cached === active),
     feedPond() {
       if (active !== scenes.pond.cached || !near?.pond) return;
-      hero.userData.perform('feed', new T.Vector3(near.box[0], 0, near.box[1]));
+      hero.userData.perform('pond', new T.Vector3(near.box[0], 0, near.box[1]));
       active.splash(elapsed, near.box[0] < -1);
       say('已投喂');
     },
@@ -1521,7 +1743,7 @@ void main(){
     changeLook() {
       look = look === 'silver' ? 'straw' : 'silver';
       hero.userData.setLook(look);
-      const label = look === 'silver' ? '银发 · 桃叶' : '草帽 · 雏菊';
+      const label = look === 'silver' ? '银时 · 银发' : '草帽 · 雏菊';
       say(label + (save() ? '' : ' · 未存档'));
     },
     commit(next) {
@@ -1647,6 +1869,7 @@ void main(){
       targets.forEach((plot, i) => Object.assign(plot, before[i]));
       return say('未能存档，操作已取消');
     }
+    remark('field');
     hero.userData.perform(stage, q.m.position, updatePlants, streams, toolLevel(stage), id);
     if (stage === 3) setTimeout(() => say(result), 520);
     else say(result);
@@ -1664,6 +1887,7 @@ void main(){
       document.getElementById('music').click();
       return;
     }
+    if (!e.repeat && e.code === 'Escape' && speaking && !market.isOpen() && !fishing.active) return hush();
     if (!e.repeat && e.code === 'Escape' && fishing.active) return fishing.cancel();
     if (!e.repeat && e.code === 'KeyB') {
       if (fishing.active) fishing.cancel();
@@ -1717,6 +1941,7 @@ void main(){
     let closest = Infinity,
       hit = null;
     function test(obj, x, z, w, d, h, bottom = 0) {
+      x += obj.person?.offset ?? 0;
       bounds.min.set(x - w / 2, bottom, z - d / 2);
       bounds.max.set(x + w / 2, h, z + d / 2);
       if (!ray.ray.intersectBox(bounds, point)) return;
@@ -1726,11 +1951,11 @@ void main(){
         hit = obj;
       }
     }
-    if (fishing.active) return fishingSpot;
+    if (fishing.active) return active.spot;
     for (const door of active.doors) test(door, ...door.box);
     for (const obj of active.objects) if (!obj.inactive) test(obj, ...obj.box);
+    if (active.spot) test(active.spot, fishing.pool.x, fishing.pool.z, 1.08, 1.13, 0.35);
     if (active === farm) {
-      test(fishingSpot, fishing.pool.x, jettyZ, 1.08, 1.13, 0.35);
       // Check visible foliage before projecting to soil so the top of a turnip is clickable too.
       if (!hit)
         for (const q of plots) {
@@ -1738,7 +1963,7 @@ void main(){
         }
       if (!hit && ray.ray.direction.y < 0) {
         ray.ray.at(-ray.ray.origin.y / ray.ray.direction.y, point);
-        return plots.find(
+        hit = plots.find(
           (q) =>
             q.open &&
             Math.abs(point.x - q.m.position.x) < garden.dx / 128 &&
@@ -1746,10 +1971,12 @@ void main(){
         );
       }
     }
+    if (!hit) for (const a of partners.people) test(a, a.x, a.z, 0.68, 0.72, a.height, a.height - 0.92);
     return hit;
   }
   function within(obj) {
     if (obj.inactive) return false;
+    if (obj.partner) return Math.hypot(obj.x - p.x, obj.z - p.z) < 3;
     if (obj.animal) return Math.hypot(p.x - obj.box[0], p.z - obj.box[1]) <= reach;
     if (obj === fishingSpot)
       return Math.abs(p.z - jettyZ) <= 1.15 && p.x >= jettyX - 1.02 && p.x <= jettyX + 0.93;
@@ -1787,7 +2014,7 @@ void main(){
     if (obj.pond) return market.pond();
     if (obj.workshop) {
       obj.person.wave = performance.now() / 1000;
-      return market.workshop();
+      return market.workshop(obj.person);
     }
     if (obj.merchant || obj.person?.service) return market.visit(obj.person);
     if (obj.m) return tend(obj);
@@ -2022,6 +2249,7 @@ void main(){
       if (!PeachEstate.owned(estate, i)) return;
       const a = yard.herd[i];
       hero.userData.perform(a.last === day ? 'pet' : 'feed', target);
+      remark('care');
       const result = PeachPasture.care(yard, i, day, bag);
       say(result + (save() ? '' : ' · 未存档'));
     },
@@ -2067,13 +2295,6 @@ void main(){
         }
       }
     if (within(fishingSpot)) near = fishingSpot;
-    fishingSpot.label = !fishing.active
-      ? '钓鱼'
-      : fishing.phase === 'bite'
-        ? '提竿！'
-        : fishing.phase === 'reel'
-          ? '收鱼'
-          : '等鱼';
     const action = near
       ? titleFor(near)
       : p.z < -10
@@ -2152,6 +2373,7 @@ void main(){
     walk,
     frame: farmFrame,
     fov: (a) => Math.min(37, Math.max(26, 46 / a)),
+    spot: fishingSpot,
     objects: [fishingSpot, ...yardObjects],
     lighting: (light) => paddocks?.lighting(light),
     doors: [
@@ -2225,16 +2447,17 @@ void main(){
               : 0,
   };
   active = farm;
+  partners.attach(active, p);
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   // Each side trip has an independent in-flight request and short return cache.
   const cacheSeconds = 20;
   const interior = (suffix) => import('./cottage.js?v=13' + suffix);
   const shop = async (suffix) => {
-    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=10' + suffix)]);
+    const [shell, decor] = await Promise.all([interior(suffix), import('./shops.js?v=11' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishShop) };
   };
-  const valley = (suffix) => import('./valley.js?v=9' + suffix);
+  const valley = (suffix) => import('./valley.js?v=10' + suffix);
   async function barnInterior(suffix) {
     const [shell, decor] = await Promise.all([interior(suffix), import('./barns.js?v=3' + suffix)]);
     return { createInterior: (opts) => shell.createInterior(opts, decor.furnishBarn) };
@@ -2245,9 +2468,9 @@ void main(){
     ),
     pond: { load: valley, parent: 'farm', track: 'farm' },
     cottage: { load: interior, parent: 'farm' },
-    quarry: { load: (suffix) => import('./quarry.js?v=1' + suffix), parent: 'farm', track: 'farm' },
+    quarry: { load: (suffix) => import('./quarry.js?v=2' + suffix), parent: 'farm', track: 'farm' },
     mine: { load: (suffix) => import('./mine.js?v=4' + suffix), parent: 'quarry', track: 'cottage' },
-    town: { load: (suffix) => import('./town.js?v=8' + suffix), parent: 'farm' },
+    town: { load: (suffix) => import('./town.js?v=9' + suffix), parent: 'farm' },
     seedshop: { load: shop, parent: 'town' },
     bakery: { load: shop, parent: 'town' },
     florist: { load: shop, parent: 'town' },
@@ -2290,7 +2513,9 @@ void main(){
       entrance: { from: slot.parent, returnAt: entrance?.returnAt },
       mining,
       pasture,
+      fishTypes: PeachFishing.species,
       barn: slot.barn,
+      player: p,
       speak,
       pause: buildPause,
       T,
@@ -2321,6 +2546,10 @@ void main(){
     });
     try {
       built.parentId = slot.parent;
+      if (built.fishingDock) {
+        built.spot = makeSpot(id, ...built.fishingDock);
+        built.objects = [...built.objects, built.spot];
+      }
       await warmRoom(built);
       if (slot.barn) paddocks.bindBarn(built, slot.barn.pen);
       built.decorate?.(estate.house);
@@ -2371,6 +2600,7 @@ void main(){
         try {
           renderer.setRenderTarget(previewTarget);
           hero.traverseVisible(compile);
+          partners.group.traverseVisible(compile);
         } finally {
           renderer.setRenderTarget(saved);
         }
@@ -2551,7 +2781,11 @@ void main(){
       $('place').textContent = active.floorName || '桃溪牧语';
       window.peachMusic?.select(trackFor(door.to));
       active.world.add(hero);
+      const shore = active.spot ? active : farm;
+      fishing.attach(shore.world, shore.spot.point);
       p.set(x, active.floor(x, z), z);
+      partners.attach(active, p);
+      if (door.to === 'town') remark('town');
       followX = x;
       followZ = z;
       dir = facing;
@@ -2609,7 +2843,8 @@ void main(){
     }
     p.y = active.floor(p.x, p.z);
     hero.userData.pose(t, dt, dir, running);
-    if (active === farm) fishing.animate(t, dt);
+    partners.update(active, p, t, dt);
+    if (active.spot) fishing.animate(t, dt);
     followX += (p.x - followX) * (1 - Math.exp(-dt * 6));
     followZ += (p.z - followZ) * (1 - Math.exp(-dt * 6));
     if (!crossing) updateProximity(t, x * speed, z * speed);
@@ -2629,6 +2864,7 @@ void main(){
         }
     }
     camera.updateMatrixWorld();
+    chatter();
     positionBubble();
     hover();
     const inGarden = active === farm && p.z > 1 && p.x < 1.65 && !fishing.active;

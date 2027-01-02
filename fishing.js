@@ -1,10 +1,54 @@
 // The game calendar grants three keepers. A missed bite never consumes a keeper or coins.
 const PeachFishing = (() => {
-  const species = {
-    dace: { min: 8, max: 17, colour: 0x88dae3 },
-    carp: { min: 18, max: 39, colour: 0xffbb52 },
-    trout: { min: 29, max: 58, colour: 0xff917f },
-  };
+  const waters = { farm: '桃溪', pond: '荷风塘', quarry: '青灯潭' };
+  const periods = { 晨: '05–09', 昼: '09–17', 暮: '17–20', 夜: '20–05' };
+  const period = (m) => (m < 300 || m >= 1200 ? '夜' : m < 540 ? '晨' : m < 1020 ? '昼' : '暮');
+  const chance = (level = 0) => [10, 14, 19, 25, 32][level] ?? 10;
+  const year = '春夏秋冬',
+    all = '晨昼暮夜';
+  // Stable ids are shared by the journal, the bag, the pond and the shipping bin.
+  const species = {};
+  function fish(water, id, name, min, max, sell, colour, seasons = year, times = all, rare = false) {
+    species[id] = { water, name, min, max, sell, colour, seasons, times, rare };
+  }
+  fish('farm', 'dace', '银溪鱼', 8, 17, 4, 0x88dae3);
+  fish('farm', 'carp', '金鲫', 18, 39, 8, 0xffbb52, year, '晨昼');
+  fish('farm', 'chub', '青梢', 13, 26, 6, 0x72bf97, year, '昼暮');
+  fish('farm', 'loach', '花泥鳅', 9, 19, 7, 0xc79976, year, '暮夜');
+  fish('farm', 'trout', '桃花鳟', 29, 58, 14, 0xff917f, '春', all, true);
+  fish('farm', 'ayu', '香鱼', 16, 32, 16, 0xbdd571, '夏', all, true);
+  fish('farm', 'maple', '枫尾鲤', 30, 56, 18, 0xec724e, '秋', all, true);
+  fish('farm', 'frost', '霜鳞', 21, 41, 17, 0x8aaaf1, '冬', all, true);
+  fish('farm', 'star', '星灯鱼', 7, 15, 26, 0xb69bea, '春秋', '夜', true);
+
+  fish('pond', 'bream', '草鳊', 14, 34, 5, 0xa0cf8a);
+  fish('pond', 'ricefish', '稻花鱼', 7, 13, 6, 0xf3cd86, year, '晨昼');
+  fish('pond', 'perch', '彩鳍鲈', 19, 41, 8, 0xfa9270, year, '昼暮');
+  fish('pond', 'catfish', '乌须鲶', 27, 55, 8, 0x8e91b0, year, '暮夜');
+  fish('pond', 'lotus', '莲心鲫', 15, 29, 16, 0xffaccb, '春', all, true);
+  fish('pond', 'jade', '碧荷鲤', 23, 53, 18, 0x44c7a1, '夏', all, true);
+  fish('pond', 'amber', '琥珀鳊', 17, 43, 17, 0xf4ac45, '秋', all, true);
+  fish('pond', 'pearl', '白玉鲤', 30, 55, 19, 0xdce9fa, '冬', all, true);
+  fish('pond', 'koi', '丹顶锦鲤', 41, 78, 28, 0xf5605a, '夏冬', '晨', true);
+
+  fish('quarry', 'minnow', '石斑鲦', 10, 19, 5, 0x91bac2);
+  fish('quarry', 'goby', '岩虾虎', 12, 23, 7, 0xb69e7e, year, '晨昼');
+  fish('quarry', 'grayling', '蓝帆鱼', 19, 36, 8, 0x6298e2, year, '昼暮');
+  fish('quarry', 'eel', '山鳗', 32, 66, 9, 0x8286ae, year, '暮夜');
+  fish('quarry', 'moss', '苔背鳟', 23, 47, 18, 0x84be70, '春', all, true);
+  fish('quarry', 'cascade', '飞瀑鲑', 32, 65, 20, 0xf27e68, '夏', all, true);
+  fish('quarry', 'copperfin', '赤铜鳍', 26, 52, 19, 0xe69655, '秋', all, true);
+  fish('quarry', 'ice', '冰晶鳟', 27, 54, 21, 0x79dafa, '冬', all, true);
+  fish('quarry', 'amethystFish', '紫晶鲟', 46, 92, 32, 0xb589f1, '秋冬', '暮夜', true);
+
+  function available(water, day, minutes) {
+    const { season } = PeachCrops.calendar(day),
+      time = period(minutes);
+    return ids.filter((id) => {
+      const f = species[id];
+      return f.water === water && f.seasons.includes(season) && f.times.includes(time);
+    });
+  }
   const ids = Object.keys(species),
     fee = 6,
     allowance = 3;
@@ -29,8 +73,12 @@ const PeachFishing = (() => {
     if (fish.day !== day || !['free', 'paid', 'release'].includes(mode)) return null;
     if (mode === 'free' && fish.used >= allowance) return null;
     if (mode === 'paid' && (fish.used < allowance || coins < fee)) return null;
-    const roll = rng();
-    const id = roll < 0.6 ? 'dace' : roll < 0.9 ? 'carp' : 'trout';
+    // Pick the rarity first. A second rare visitor never dilutes a rod's bonus.
+    const options = available(wallet.water ?? 'farm', day, wallet.minutes ?? 480);
+    const rare = rng() >= 1 - chance(wallet.tools?.rod) / 100;
+    const pool = options.filter((id) => species[id].rare === rare);
+    if (!pool.length) return null;
+    const id = pool[Math.floor(rng() * pool.length)];
     const { min, max } = species[id];
     const length = min + Math.floor(rng() * (max - min + 1));
     const old = fish.book[id],
@@ -134,9 +182,18 @@ const PeachFishing = (() => {
     let cast = null,
       approach = 0;
     rig.visible = false;
-    function begin(mode) {
+    function attach(world, point) {
+      world.add(rig, shadow, ripple);
+      pool.set(...point);
+      ripple.position.copy(pool);
+      strike.position.copy(pool);
+      approach = 0;
+    }
+    function begin(mode, level, minutes) {
       if (cast || !['free', 'paid', 'release'].includes(mode)) return;
-      cast = { mode, age: 0, bite: 1.65 + Math.random() * 2.45, phase: 'wait', reel: 0 };
+      hero.userData.setRod(level);
+      window.peachMusic?.effect('cast');
+      cast = { mode, minutes, age: 0, bite: 1.65 + Math.random() * 2.45, phase: 'wait', reel: 0 };
       rig.visible = true;
       strike.visible = catchMesh.visible = false;
       float.visible = true;
@@ -159,13 +216,16 @@ const PeachFishing = (() => {
     function pull() {
       if (!cast || cast.phase === 'reel' || cast.age < 0.32) return;
       if (cast.phase !== 'bite') return stop('空钩');
-      const fish = landFish(cast.mode);
+      const fish = landFish(cast.mode, cast.minutes);
       if (!fish) return stop('无法收鱼');
       if (fish.failed) return stop('未能存档，已放生 · 未扣款');
       cast.phase = 'reel';
       strike.visible = float.visible = false;
       catchMesh.visible = true;
-      flank.material.color.setHex(species[fish.id].colour);
+      const type = species[fish.id];
+      flank.material.color.setHex(type.colour);
+      tail.material.color.setHex(type.rare ? 0xffc34f : type.colour);
+      window.peachMusic?.effect('catch');
       catchMesh.scale.setScalar(0.76 + fish.length / 85);
     }
     function animate(t, dt) {
@@ -175,7 +235,7 @@ const PeachFishing = (() => {
       const radius = 1 - approach;
       shadow.position.set(
         pool.x + 0.56 * Math.cos(t * 1.43) * radius,
-        0.028,
+        pool.y - 0.012,
         pool.z + 0.76 * Math.sin(t * 1.43) * radius,
       );
       shadow.rotation.y =
@@ -185,10 +245,12 @@ const PeachFishing = (() => {
       ripple.scale.setScalar(0.095 + wave * (bite ? 0.55 : 0.4));
       ripple.material.opacity = (1 - wave) * (bite ? 0.94 : 0.48);
       if (!cast) return;
+      if (cast.age < 0.64 && cast.age + dt >= 0.64) window.peachMusic?.effect('plop');
       cast.age += dt;
       if (cast.phase === 'wait' && cast.age >= cast.bite) {
         cast.phase = 'bite';
         strike.visible = true;
+        window.peachMusic?.effect('bite');
         notice('咬钩了！');
       }
       if (cast.phase === 'bite' && cast.age > cast.bite + 1.65) return stop('鱼游走了');
@@ -215,7 +277,7 @@ const PeachFishing = (() => {
         catchMesh.rotation.z = 2.45 + Math.sin(cast.reel * 18) * 0.46;
         catchMesh.rotation.y = 0.22 * Math.sin(cast.reel * 21);
       }
-      strike.position.y = 0.92 + Math.sin(13 * t) * 0.08;
+      strike.position.y = pool.y + 0.88 + Math.sin(13 * t) * 0.08;
       for (let i = 0; i < 9; i++) {
         const u = i / 8,
           v = 1 - u;
@@ -229,6 +291,7 @@ const PeachFishing = (() => {
       threadPos.needsUpdate = true;
     }
     return {
+      attach,
       begin,
       pull,
       cancel,
@@ -242,5 +305,5 @@ const PeachFishing = (() => {
       },
     };
   }
-  return { create, restore, land, ids, fee, allowance };
+  return { create, restore, land, ids, species, waters, period, periods, chance, available, fee, allowance };
 })();

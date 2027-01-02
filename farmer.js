@@ -11,8 +11,7 @@ function createFarmer(T, scene, aura) {
     return o;
   }
   function mesh(parent, g, color, x, y, z, a, b, c) {
-    if (!mats.has(color)) mats.set(color, new T.MeshStandardMaterial({ color, roughness: 0.78 }));
-    let o = new T.Mesh(g, mats.get(color));
+    let o = new T.Mesh(g, materialFor(color));
     o.scale.set(a, b, c);
     o.position.set(x, y, z);
     o.castShadow = true;
@@ -84,11 +83,11 @@ function createFarmer(T, scene, aura) {
     let arm = group(chest, d * 0.174, 0.29, 0),
       elbow = group(arm, 0, -0.167, 0),
       hand = group(elbow, 0, -0.135, 0);
-    ball(arm, cream, 0, -0.06, 0, 0.097, 0.117, 0.1);
-    tube(arm, 0xeacba0, 0, -0.138, 0, 0.076, 0.05);
+    const sleeve = ball(arm, cream, 0, -0.06, 0, 0.097, 0.117, 0.1);
+    const cuff = tube(arm, 0xeacba0, 0, -0.138, 0, 0.076, 0.05);
     ball(elbow, skin, 0, -0.048, 0, 0.059, 0.105, 0.058);
     ball(hand, skin, 0, 0, 0, 0.066, 0.073, 0.064);
-    arms.push({ arm, elbow, hand, d });
+    arms.push({ arm, elbow, hand, d, sleeve, cuff });
   }
   for (let i = -1; i <= 1; i++)
     ball(classic, lock, i * 0.087, 0.178, 0.257, 0.064, 0.119, 0.045).rotation.z = -0.55;
@@ -116,7 +115,7 @@ function createFarmer(T, scene, aura) {
       0.032,
     );
   ball(hat, gold, 0.26, 0.105, 0.241, 0.036, 0.037, 0.022);
-  // Independent hairstyle on the same rig. Rounded waves and a peach-leaf pin.
+  // Silver hair and a blue-trimmed, asymmetric robe on the existing farmer rig.
   const silver = group(neck),
     crown = group(silver, 0.03, 0.31, -0.085);
   const frost = 0xf1f5ff,
@@ -142,14 +141,45 @@ function createFarmer(T, scene, aura) {
     ball(silver, tone, x, y, z, 0.106, size, 0.103).rotation.z = angle;
   ball(crown, pearl, -0.04, 0.1, -0.005, 0.062, 0.105, 0.059).rotation.z = 0.86;
   ball(crown, frost, -0.113, 0.141, 0, 0.073, 0.042, 0.041).rotation.z = -0.23;
-  ball(silver, 0x318467, 0.262, 0.196, 0.238, 0.03, 0.069, 0.033).rotation.z = -0.8;
-  ball(silver, 0xff8157, 0.235, 0.137, 0.252, 0.048, 0.047, 0.043);
-  ball(silver, 0xffcf77, 0.219, 0.148, 0.28, 0.022, 0.023, 0.018);
+  const robe = group(chest);
+  ball(robe, 0x1c202a, 0, 0.208, 0, 0.219, 0.24, 0.18);
+  ball(robe, 0xf7f8ff, 0.098, 0.187, 0.114, 0.093, 0.304, 0.079).rotation.z = -0.47;
+  ball(robe, 0x242235, 0, 0.011, 0.011, 0.223, 0.084, 0.198);
+  ball(robe, 0xe9f1ff, 0.094, -0.09, 0.065, 0.14, 0.123, 0.148);
+  for (let i = 0; i < 3; i++)
+    ball(
+      robe,
+      0x4e84d6,
+      0.043 + i * 0.049,
+      -0.124 + 0.043 * Math.sin(i * 3),
+      0.202,
+      0.034,
+      0.046,
+      0.019,
+    ).rotation.z = 0.65;
+  const hairTip = new T.ConeGeometry(0.073, 0.19, 6);
+  for (const side of [-1, 1]) {
+    ball(robe, 0xc52331, side * 0.073, 0.334, 0.132, 0.019, 0.109, 0.044).rotation.z = -side * 0.66;
+    for (let j = 0; j < 4; j++) {
+      const spike = mesh(
+        silver,
+        hairTip,
+        j % 2 ? pearl : frost,
+        side * (0.219 + j * 0.033),
+        0.288 - j * 0.067,
+        -0.035,
+        0.99,
+        1.14,
+        1,
+      );
+      spike.rotation.z = -side * (0.69 + j * 0.196);
+    }
+  }
   // Fit the jewellery, hair and clothes to their own joints once. Each rigid
   // group shares a draw and shadow pass, without merging any animated joints.
   const enamel = new T.MeshStandardMaterial({ roughness: 0.78 });
-  for (const joint of [neck, chest, silver, classic, hat, braid]) {
-    for (const geo of [ballGeo, blockGeo]) {
+  for (const joint of [neck, chest, silver, classic, hat, braid, robe]) {
+    for (const geo of [ballGeo, blockGeo, hairTip]) {
       const pieces = joint.children.filter((o) => o.geometry === geo);
       if (pieces.length < 3) continue;
       const batch = new T.InstancedMesh(geo, enamel, pieces.length);
@@ -163,9 +193,18 @@ function createFarmer(T, scene, aura) {
       joint.add(batch);
     }
   }
+  function materialFor(c) {
+    if (!mats.has(c)) mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.78 }));
+    return mats.get(c);
+  }
   root.userData.setLook = (look) => {
     silver.visible = look === 'silver';
     classic.visible = !silver.visible;
+    robe.visible = silver.visible;
+    for (const { sleeve, cuff, d } of arms) {
+      sleeve.material = materialFor(silver.visible ? (d > 0 ? 0xeff4ff : 0x20202a) : cream);
+      cuff.material = materialFor(silver.visible ? (d > 0 ? 0x4c78cb : 0xc82b37) : 0xeacba0);
+    }
   };
   const contact = new T.Mesh(
     new T.PlaneGeometry(1.03, 0.62),
@@ -251,10 +290,13 @@ function createFarmer(T, scene, aura) {
   // Rod shares the same pose root as the other tools. Its tip anchors the world-space line.
   const rod = group(body, 0.12, 0.65, 0.31);
   rod.visible = false;
-  mesh(rod, new T.CylinderGeometry(0.012, 0.031, 1.55, 8), 0x916136, 0, 0.68, 0, 1, 1, 1);
+  const shaft = mesh(rod, new T.CylinderGeometry(0.012, 0.031, 1.55, 8), 0x916136, 0, 0.68, 0, 1, 1, 1);
   tube(rod, 0x393138, 0, -0.042, 0, 0.042, 0.31);
   for (const y of [0.12, 0.67, 1.23]) tube(rod, brass, 0, y, 0, 0.031, 0.045);
   ball(rod, 0xbd4735, 0.036, 0.065, 0, 0.052, 0.084, 0.077);
+  root.userData.setRod = (level) => {
+    shaft.material = level ? finishes[level] : mats.get(0x916136);
+  };
   root.userData.rod = rod;
   root.userData.rodTip = group(rod, 0, 1.46, 0);
   root.userData.fishing = null;
@@ -295,7 +337,7 @@ function createFarmer(T, scene, aura) {
       duration:
         level === 4 && (type === 0 || type === 1)
           ? 0.84
-          : type === 'feed' || type === 'pet'
+          : type === 'feed' || type === 'pond' || type === 'pet'
             ? 0.83
             : type === 1
               ? 1.27
@@ -341,7 +383,7 @@ function createFarmer(T, scene, aura) {
       mining = A?.type === 'mine',
       dig = A?.type === 0 || mining,
       pull = A?.type === 3,
-      feed = A?.type === 'feed',
+      feed = A?.type === 'feed' || A?.type === 'pond',
       care = feed || A?.type === 'pet';
     const work = windowed(q, 0.045, 0.26, 0.75, 0.98),
       bend = care
@@ -397,6 +439,11 @@ function createFarmer(T, scene, aura) {
     can.rotation.x = 0.12 + 0.96 * windowed(q, 0.21, 0.39, 0.65, 0.79);
     crop.position.set(0, 0.206 + 0.98 * lift, 0.83 - 0.45 * lift);
     crop.scale.setScalar(1 - smooth((q - 0.79) * 10));
+    if (A && !A.sounded && q >= (pour ? 0.32 : dig ? 0.425 : pull ? 0.43 : 0.33)) {
+      A.sounded = true;
+      const cue = mining ? 'mine' : dig ? 'sow' : pour ? 'water' : pull ? 'harvest' : feed ? A.type : null;
+      if (cue) window.peachMusic?.effect(cue);
+    }
     if (A && A.apply && q >= (mining ? 0.425 : pull ? 0.43 : dig ? 0.72 : 0.56)) {
       A.apply();
       A.apply = null;
@@ -456,4 +503,306 @@ function createFarmer(T, scene, aura) {
     if (q >= 1) action = null;
   };
   return root;
+}
+
+// The pets share three instanced draws across scenes: bodies, cat ears and shadows.
+function createPartners(T, aura) {
+  const group = new T.Group(),
+    dummy = new T.Object3D(),
+    color = new T.Color();
+  const bodies = new T.InstancedMesh(new T.SphereGeometry(1, 12, 8), new T.MeshLambertMaterial(), 128);
+  const ears = new T.InstancedMesh(new T.ConeGeometry(1, 2, 5), bodies.material, 4);
+  const shade = new T.InstancedMesh(
+    new T.PlaneGeometry(),
+    new T.MeshBasicMaterial({
+      map: aura,
+      color: 0x2b1624,
+      transparent: true,
+      opacity: 0.57,
+      depthWrite: false,
+    }),
+    2,
+  );
+  for (const mesh of [bodies, ears, shade]) {
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    group.add(mesh);
+  }
+  const people = ['新八', '神乐'].map((name, i) => ({
+    name,
+    x: 0,
+    z: 0,
+    height: 1.08,
+    face: 0,
+    side: i ? 1 : -1,
+    step: 0,
+    motion: 0,
+    wave: -10,
+    partner: true,
+  }));
+  const alternateSpots = [
+    [0.72, -0.71],
+    [0.72, 0.71],
+    [0.49, -0.96],
+    [0.49, 0.96],
+    [-0.86, 0.97],
+    [-0.86, -0.97],
+    [0, -1.23],
+    [0, 1.23],
+  ];
+  const trail = Array.from({ length: 25 }, () => new T.Vector3());
+  let head = 0,
+    still = 0,
+    ready = false,
+    count;
+  const pose = new T.Object3D(),
+    matrix = new T.Matrix4();
+  function part(tint, x, y, z, w, h, d, tilt = 0, lean = 0) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(lean, 0, tilt);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    bodies.setMatrixAt(count, matrix.multiplyMatrices(pose.matrix, dummy.matrix));
+    if (!ready) bodies.setColorAt(count, color.setHex(tint));
+    count++;
+  }
+  function draw(a, i, t, floor) {
+    const phase = t * 3.9 + i * 2.8;
+    const step = Math.sin(a.step) * a.motion;
+    const talk = Math.max(0, 1 - (t - a.wave) / 1.4);
+    const hop = 0.058 * Math.abs(step) + 0.008 * Math.sin(phase) + talk * 0.048 * Math.abs(Math.sin(t * 9));
+    dummy.position.set(a.x, floor + 0.021, a.z);
+    dummy.rotation.set(-Math.PI / 2, 0, 0);
+    dummy.scale.set(0.98, 0.59, 1);
+    dummy.updateMatrix();
+    shade.setMatrixAt(i, dummy.matrix);
+    pose.position.set(a.x, floor + 0.008 + hop, a.z);
+    pose.rotation.set(0, a.face, -0.077 * step);
+    pose.updateMatrix();
+    const ink = 0x2b2033,
+      cream = 0xfff0d0,
+      orange = 0xff7521,
+      stripe = 0xbe3f14,
+      gold = 0xffc53e,
+      fur = i ? orange : 0xffe5ba,
+      scarf = i ? 0xc9162e : 0x1661a5;
+    const blink = 1 - 0.93 * Math.pow(Math.max(0, Math.cos(t * 1.83 + i * 2.7)), 132);
+    // Sit back on the haunches at rest, then stretch the torso out into a trot.
+    const sit = 1 - a.motion,
+      front = 0.2 - 0.085 * sit;
+    part(fur, 0, 0.26, -0.063, 0.212, 0.205, 0.317 - 0.083 * sit);
+    part(cream, 0, 0.26, front, 0.144, 0.19, 0.107);
+    for (const s of [-1, 1]) {
+      for (const dir of [-1, 1]) {
+        const stride = step * s * dir,
+          lift = Math.max(0, stride) * 0.1;
+        const paw = dir * (0.214 - 0.065 * sit) + 0.1 * stride;
+        const side = s * (dir === 1 ? 0.103 : 0.135 + 0.022 * sit);
+        part(fur, side, 0.154 + lift * 0.55, paw - 0.038, 0.075, 0.13, 0.081, 0, 0.3 * stride);
+        part(cream, side, 0.062 + lift, paw + 0.018, 0.081, 0.067, 0.104);
+      }
+    }
+    // A dog's quick wag and a cat's much slower hooked, striped tail.
+    const wag = Math.sin(t * (i ? 2.6 : 9) + i) * (0.12 + 0.16 * talk + 0.06 * a.motion);
+    for (let j = 0; j <= 9; j++) {
+      const q = j / 9,
+        r = (i ? 0.058 : 0.077) + 0.012 * Math.sin(q * Math.PI);
+      const curve = i ? Math.sin(q * 2.13) : Math.sin(q * 1.58);
+      part(
+        j >= 8 ? cream : i && (j === 3 || j === 6) ? stripe : fur,
+        a.side * curve * (0.416 + wag),
+        0.239 + (i ? 0.54 : 0.378) * q * q + 0.074 * Math.sin(q * 3.14) + wag * q * 0.33,
+        -0.237 - 0.2 * q + 0.07 * sit,
+        r,
+        r + 0.015,
+        r,
+      );
+    }
+    part(scarf, 0, 0.395, front - 0.066, 0.224, 0.082, 0.224);
+    part(scarf, 0, 0.316, front + 0.103, 0.122, 0.116, 0.054);
+    part(gold, 0, 0.292, front + 0.155, 0.049, 0.058, 0.029);
+    // Tilt the whole face, including the frames and ears, towards the farmer.
+    pose.position.y += 0.605 + 0.035 * sit;
+    pose.rotation.x = -0.14 - 0.14 * sit + 0.04 * step;
+    pose.rotation.z += a.side * (0.21 * talk + 0.043 * Math.sin(phase));
+    pose.translateZ(front);
+    pose.updateMatrix();
+    part(fur, 0, 0, 0, 0.313, 0.271, 0.262);
+    for (const s of [-1, 1]) {
+      if (i) {
+        const flick = 0.13 * Math.sin(phase * 2 + s) * talk;
+        for (const inner of [false, true]) {
+          dummy.position.set(0.197 * s, 0.222, inner ? 0.088 : 0.018);
+          dummy.rotation.set(0, 0, -s * (0.36 + flick));
+          dummy.scale.set(inner ? 0.072 : 0.141, inner ? 0.107 : 0.15, inner ? 0.042 : 0.143);
+          dummy.updateMatrix();
+          const j = s + 1 + Number(inner);
+          ears.setMatrixAt(j, matrix.multiplyMatrices(pose.matrix, dummy.matrix));
+          if (!ready) ears.setColorAt(j, color.setHex(inner ? 0xff998c : orange));
+        }
+        part(ink, s * 0.279, 0.09, -0.079, 0.089, 0.103, 0.107);
+        part(gold, s * 0.308, 0.091, -0.081, 0.077, 0.093, 0.101);
+        part(ink, s * 0.324, 0.092, -0.082, 0.07, 0.083, 0.09);
+        part(cream, s * 0.287, -0.045, -0.12, 0.023, 0.101, 0.022, s * 0.23 + 0.19 * step);
+        for (let j = 0; j < 2; j++)
+          part(stripe, s * 0.259, 0.004 - j * 0.058, 0.13, 0.047, 0.017, 0.036, s * 0.3);
+      } else {
+        part(
+          ink,
+          s * 0.299,
+          0.016 + 0.051 * s * step,
+          -0.004,
+          0.104,
+          0.193,
+          0.15,
+          s * (0.28 + 0.36 * talk) + 0.22 * step,
+        );
+        part(ink, s * 0.17, 0.183, -0.051, 0.131, 0.09, 0.16);
+      }
+      part(i ? 0x203e73 : ink, s * 0.122, 0.017, 0.241, 0.036, 0.061 * blink, 0.024);
+      part(0xfffdeb, s * 0.114, 0.041, 0.263, 0.012, 0.015 * blink, 0.007);
+      part(cream, s * 0.049, -0.084, 0.237, 0.089, 0.066, 0.063);
+      part(0xff9980, s * 0.186, -0.061, 0.198, 0.045, 0.021, 0.023);
+    }
+    part(0x832f3a, 0, -0.12, 0.274, 0.036, 0.018 + 0.026 * talk, 0.016);
+    part(i ? 0xac4841 : ink, 0, -0.054, 0.302, 0.041, 0.027, 0.023);
+    if (i) {
+      for (let j = -1; j <= 1; j++)
+        part(stripe, j * 0.068, 0.203, 0.167, 0.022, 0.059, 0.02, -j * 0.23, -0.7);
+    } else {
+      part(ink, 0, 0.035, 0.282, 0.043, 0.012, 0.012);
+      for (const s of [-1, 1]) {
+        for (let j = 0; j < 12; j++) {
+          const u = (j * Math.PI) / 6;
+          part(
+            ink,
+            s * 0.125 + 0.103 * Math.cos(u),
+            0.02 + 0.093 * Math.sin(u),
+            0.283,
+            0.033,
+            0.012,
+            0.013,
+            u + Math.PI / 2,
+          );
+        }
+        part(ink, s * 0.234, 0.028, 0.162, 0.013, 0.013, 0.122);
+      }
+    }
+    a.height = floor + hop + (i ? 1.04 : 0.94);
+  }
+  // Follow the farmer's actual footprints through narrow doorways. In open
+  // spaces, fan out again when the farmer comes to a stop.
+  function attach(room, p) {
+    room.world.add(group);
+    for (const v of trail) v.copy(p);
+    still = 1;
+    for (const a of people) {
+      a.x = p.x;
+      a.z = p.z;
+      a.face = 0;
+      a.motion = 0;
+      const x = p.x + a.side * 0.88;
+      if (room.walk(x, p.z)) a.x = x;
+      else if (room.walk(p.x, p.z + a.side * 0.84)) a.z += a.side * 0.84;
+    }
+  }
+  function update(room, p, t, dt) {
+    const last = trail[head],
+      dx = p.x - last.x,
+      dz = p.z - last.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 3) attach(room, p);
+    else if (dist >= 0.092) {
+      const steps = Math.max(1, Math.round(dist / 0.1));
+      for (let j = 1; j <= steps; j++) {
+        head = (head + 1) % trail.length;
+        trail[head].lerpVectors(last, p, j / steps);
+      }
+      still = 0;
+    } else still += dt;
+    count = 0;
+    for (let i = 0; i < people.length; i++) {
+      const a = people[i],
+        mark = trail[(head + trail.length - 9 - i * 8) % trail.length];
+      let x = mark.x,
+        z = mark.z;
+      if (still > 0.24) {
+        const side = p.x + a.side * 0.94;
+        if (
+          room.petSpace?.(side, p.z) !== false &&
+          room.walk(side, p.z) &&
+          room.walk((p.x + side) / 2, p.z)
+        ) {
+          x = side;
+          z = p.z;
+          // Stand upstage of the sale box, where both faces remain visible.
+          if (
+            room.spot?.water === 'farm' &&
+            Math.abs(side + 1.14) < 1.03 &&
+            p.z <= 0.6 &&
+            p.z > -0.85 &&
+            room.walk(side, -0.92)
+          )
+            z = -0.92;
+        } else {
+          // Try diagonal places at the rim of a pool or alongside a counter.
+          for (const [ox, oz] of alternateSpots) {
+            const tx = p.x + a.side * ox,
+              tz = p.z + oz;
+            if (i && Math.hypot(tx - people[0].x, tz - people[0].z) < 0.73) continue;
+            if (
+              room.petSpace?.(tx, tz) === false ||
+              !room.walk(tx, tz) ||
+              !room.walk((tx + p.x) / 2, (tz + p.z) / 2)
+            )
+              continue;
+            x = tx;
+            z = tz;
+            break;
+          }
+        }
+      }
+      if (still > 0.24 && room.spot) {
+        const { box, water } = room.spot;
+        if (Math.abs(box[0] - p.x) < 1.24 && Math.abs(box[1] - p.z) < 1.05) {
+          const tx =
+            water === 'pond'
+              ? Math.max(5.14, p.x + 0.75) + i * 0.66
+              : water === 'farm'
+                ? Math.min(4.14, p.x - 0.76) - i * 0.63
+                : 4.92 + a.side * 0.62;
+          const tz = water === 'quarry' ? Math.max(p.z + 0.91, 1.03) : box[1] + a.side * 0.44;
+          if (room.walk(tx, tz)) {
+            x = tx;
+            z = tz;
+          }
+        }
+      }
+      const vx = x - a.x,
+        vz = z - a.z,
+        d = Math.hypot(vx, vz);
+      const amount = 1 - Math.exp(-dt * 13);
+      const nx = a.x + vx * amount,
+        nz = a.z + vz * amount;
+      if (room.walk(nx, nz)) {
+        a.x = nx;
+        a.z = nz;
+      } else if (d > 0.56 && room.walk(x, z)) {
+        a.x = x;
+        a.z = z;
+      }
+      const face = d > 0.11 ? Math.atan2(vx, vz) : still > 0.24 ? -a.side * 0.27 : a.face;
+      a.face += Math.atan2(Math.sin(face - a.face), Math.cos(face - a.face)) * amount;
+      a.motion += (Math.min(1, d * 3) - a.motion) * amount;
+      a.step += dt * 14;
+      draw(a, i, t, room.floor(a.x, a.z));
+    }
+    bodies.count = count;
+    ears.instanceMatrix.needsUpdate =
+      bodies.instanceMatrix.needsUpdate =
+      shade.instanceMatrix.needsUpdate =
+        true;
+    ready = true;
+  }
+  return { people, group, attach, update };
 }

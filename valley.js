@@ -11,6 +11,7 @@ export async function createInterior({
   foliage,
   outside,
   pasture,
+  fishTypes,
   entrance,
 }) {
   const pond = id === 'pond';
@@ -496,7 +497,7 @@ export async function createInterior({
     }
   }
   const dock = (x, z) =>
-    (x >= -6.3 && x <= -3.71 && abs(z - centre) < 0.825) || (abs(x) < 0.825 && z >= 1.68 && z < 3.96);
+    (abs(x) <= 6.3 && abs(x) >= 3.71 && abs(z - centre) < 0.825) || (abs(x) < 0.825 && z >= 1.68 && z < 3.96);
   let fedAt = -10,
     westFed = true;
   if (pond) {
@@ -522,7 +523,7 @@ export async function createInterior({
       const angle = (i * tau) / 230,
         x = rx * cos(angle),
         z = centre + rz * sin(angle);
-      if ((x < 0 && abs(z - centre) < 1.06) || (z > 0 && abs(x) < 1.06)) continue;
+      if (abs(z - centre) < 1.06 || (z > 0 && abs(x) < 1.06)) continue;
       const h = range(0.19, 0.57);
       put(
         rock,
@@ -548,6 +549,17 @@ export async function createInterior({
         }
       }
     }
+    // The east pier has no feed trough. Leave its end clear for casting.
+    for (let j = 0; j < 10; j++) {
+      const x = 3.82 + j * 0.268;
+      box(boards, x, 0.188, centre, 0.255, 0.152, 1.78);
+      for (const side of [-0.72, 0.72]) cyl(iron, x, 0.268, centre + side, 0.037, 0.01);
+    }
+    for (const x of [4.19, 5.84])
+      for (const z of [centre - 0.81, centre + 0.81]) {
+        cyl(walnut, x, 0.28, z, 0.156, 0.58);
+        cyl(gold, x, 0.51, z, 0.181, 0.061);
+      }
     // Boat landing and footboard on the south shore.
     for (const west of [true, false]) {
       const px = west ? -4.19 : 0,
@@ -674,11 +686,13 @@ export async function createInterior({
     const rings = own(new T.InstancedMesh(ringGeo, ringMat, 14));
     rings.frustumCulled = false;
     world.add(rings);
-    const scales = { dace: 0xacf1ff, carp: 0xffad2a, trout: 0xff7676 };
+
     const fins = own(new T.InstancedMesh(sphere, base, 6 * 7));
     fins.frustumCulled = false;
     world.add(fins);
-    const colours = Object.fromEntries(Object.entries(scales).map(([id, c]) => [id, new T.Color(c)]));
+    const colours = Object.fromEntries(
+      Object.entries(fishTypes).map(([id, f]) => [id, new T.Color(f.colour)]),
+    );
     const eye = new T.Color(0x20283c),
       pale = new T.Color(0xffecc2),
       shadow = new T.Color(0x18636c);
@@ -1181,6 +1195,12 @@ export async function createInterior({
   }
   return {
     world,
+    fishingDock: pond
+      ? [
+          [4.33, centre, 1.42, 1.54, 0.91],
+          [2.39, 0.098, centre],
+        ]
+      : null,
     frame,
     animate,
     lanterns: nightLights,

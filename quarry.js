@@ -245,8 +245,20 @@ export async function createInterior({
   add(drum, 0xffffff, 4.92, 0.021, -2.1, 5.9, 0.052, 4.55, 0, 0, 0, flow);
   for (let j = 0; j < 46; j++) {
     const a = j * 0.137;
+    if (sin(a) > 0 && abs(cos(a)) < 0.4) continue;
     stone(4.92 + 2.76 * cos(a), 0.141, -2.1 + 2.15 * sin(a), range(0.65, 1.35), range(0.42, 0.97), 0.91);
   }
+  const onDock = (x, z) => abs(x - 4.92) < 0.76 && z > -0.5 && z < 1.47;
+  for (let j = 0; j < 8; j++) {
+    const z = -0.4 + j * 0.25;
+    B(j % 3 ? pine : 0x77482e, 4.92, 0.16, z, 1.72, 0.15, 0.235);
+    for (const x of [4.26, 5.58]) add(drum, iron, x, 0.24, z, 0.046, 0.014, 0.046);
+  }
+  for (const x of [4.14, 5.7])
+    for (const z of [-0.28, 1.16]) {
+      add(drum, dark, x, 0.26, z, 0.17, 0.56, 0.17);
+      add(drum, honey, x, 0.46, z, 0.19, 0.069, 0.19);
+    }
   B(0xffffff, 4.85, 2.28, -4.19, 1.65, 4.63, 0.48, -0.18, 0, 0, flow);
   for (const x of [3.69, 6.03]) {
     stone(x, 3.93, -4.61, 1.06, 1.58, 1.25);
@@ -354,7 +366,11 @@ export async function createInterior({
         box: [-2, -3.89, 2.56, 1.2, 2.95],
       },
     ],
-    floor: () => 0.013,
+    fishingDock: [
+      [4.92, 0.15, 1.6, 1.5, 1],
+      [3.7, 0.075, -2.12],
+    ],
+    floor: (x, z) => (onDock(x, z) ? 0.24 : 0.013),
     walk(x, z) {
       return (
         abs(x) < 9.35 &&
@@ -362,7 +378,7 @@ export async function createInterior({
         z < 5.75 &&
         z > (abs(x + 2) < 1.09 ? -3.94 : -3.3) &&
         (x < 8.29 || abs(z - 2) < 1.02) &&
-        Math.hypot((x - 4.92) / 3.56, (z + 2.1) / 2.91) > 1 &&
+        (onDock(x, z) || Math.hypot((x - 4.92) / 3.56, (z + 2.1) / 2.91) > 1) &&
         !(abs(x + 6.11) < 0.98 && abs(z + 2.34) < 1.11) &&
         !(abs(abs(x + 2) - 1.72) < 0.38 && z < -3.04) &&
         !spots.some(([a, b]) => Math.hypot((x - a) / 1.06, (z - b) / 0.95) < 1)

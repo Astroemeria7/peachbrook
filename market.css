@@ -459,13 +459,96 @@ body:has(#market[open]) :is(footer, header, #msg, #hover) {
   color: #fff7d2;
   border-color: #1f5148;
 }
-#market .fishRow.mystery svg {
-  filter: brightness(0.3) sepia(1);
-  opacity: 0.55;
+#market .fishNow,
+#market .fishDetail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: #745835;
+  padding: 7px 4px;
 }
-#market .fishRow strong {
-  font-size: 15px;
-  white-space: nowrap;
+#market .fishNow b {
+  color: #32775d;
+  font-weight: 500;
+}
+#market .fishGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+#market .fishTile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+  min-height: 62px;
+  background: #f7efd9;
+  gap: 5px;
+  font-size: 14px;
+  padding: 5px;
+}
+#market .fishTile svg {
+  width: 42px;
+  height: 42px;
+}
+#market .fishTile.mystery svg {
+  filter: brightness(0.37) sepia(0.8);
+  opacity: 0.52;
+}
+#market .fishTile.live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: #378463;
+}
+#market .fishTile i {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  color: #aa690f;
+  font-style: normal;
+  font-size: 13px;
+}
+#market .fishTile[aria-pressed='true'] {
+  background: #e6ecd5;
+  box-shadow: inset 0 0 0 2px #538368;
+  color: #244d40;
+}
+#market .fishDetail {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding: 10px 4px 2px;
+}
+#market .fishDetail b {
+  font-size: 17px;
+  color: var(--deep);
+}
+#market .fishDetail small {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+#market[data-page='fishbook'] #receipt {
+  margin-top: 8px;
+}
+@media (max-width: 480px) {
+  #market .fishTile {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 13px;
+  }
+  #market .fishTile svg {
+    width: 32px;
+    height: 32px;
+  }
+  #market .fishDetail,
+  #market .fishNow {
+    font-size: 13px;
+  }
 }
 #market[data-kind='stream'] {
   --deep: #154c4a;

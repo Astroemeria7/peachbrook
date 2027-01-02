@@ -99,9 +99,9 @@ const PeachMarket = (() => {
     milk: { name: '鲜奶', sell: 16 },
     truffle: { name: '松露', sell: 24 },
 
-    dace: { name: '银溪鱼', sell: 4 },
-    carp: { name: '金鲫', sell: 8 },
-    trout: { name: '桃花鳟', sell: 14 },
+    ...Object.fromEntries(
+      Object.entries(PeachFishing.species).map(([id, { name, sell }]) => [id, { name, sell }]),
+    ),
     bread: { name: '蜂蜜面包', buy: 8, sell: 5 },
     roll: { name: '奶油卷', buy: 12, sell: 7 },
     pie: { name: '桃子派', buy: 20, sell: 12 },
@@ -176,7 +176,7 @@ const PeachMarket = (() => {
   }
   const minute = (w) => (w.day - 1) * 1440 + Math.floor(w.minutes);
   // Level one is the original copper can or installed machine. Older saves omit level.
-  const handTools = { can: '水壶', hoe: '锄头', pick: '矿镐' };
+  const handTools = { can: '水壶', hoe: '锄头', pick: '矿镐', rod: '鱼竿' };
   const finishes = ['普通', '铜', '银', '金', '紫晶'];
   const ranges = ['单格', '横排 3 格', '十字 5 格', '方形 3 × 3', '整块田 · 快速'];
   const upgrades = {
@@ -191,6 +191,12 @@ const PeachMarket = (() => {
       [145, { silverOre: 3, iron: 2 }],
       [250, { goldOre: 2, silverOre: 3 }],
       [420, { amethyst: 3, goldOre: 3 }],
+    ],
+    rod: [
+      [90, { copper: 2, tin: 1 }],
+      [160, { silverOre: 3, iron: 2 }],
+      [285, { goldOre: 3, silverOre: 2 }],
+      [475, { amethyst: 3, goldOre: 3 }],
     ],
     pick: [
       [110, { copper: 2, iron: 2 }],
@@ -335,13 +341,28 @@ const PeachMarket = (() => {
   const stores = {
     seedshop: {
       name: '谷雨种子店',
-      keeper: '阿禾',
+      keeper: '桂小太郎',
       stock: seeds,
-      hello: '刚晒好的种子，还带着太阳的味道呢。',
+      hello: ['银时，今年打算种几亩？', '銀時、今年はどれだけ植えるつもりだ？'],
       lines: [
-        '燕子又在我家屋檐下搭窝啦。',
-        '昨晚梦见一颗南瓜，长得比我的店还大。',
-        '小时候我总把最甜的那颗草莓留到最后。',
+        [
+          '伊丽莎白把种子按个头排了三天。',
+          'エリザベスが三日かけて、種を背の順に並べた。',
+          '你这儿的种子还要出操？',
+          'お前んとこの種は朝礼でもあんのか？',
+        ],
+        [
+          '银时，给你留了块试验田。',
+          '銀時、お前のために試験用の畑を確保したぞ。',
+          '假发，那是我家院子。',
+          'ヅラ、それうちの庭だぞ。',
+        ],
+        [
+          '萝卜先扎根，人也一样。',
+          '大根も人も、まずは根を張ることだ。',
+          '先给我个不用交房租的盆。',
+          'まず家賃のいらねえ鉢をくれ。',
+        ],
       ],
       orders: [
         ['carrot', 2, 56, '胡萝卜脆片', '想烤些脆片，招待来挑种子的客人。'],
@@ -354,7 +375,7 @@ const PeachMarket = (() => {
     },
     bakery: {
       name: '麦香面包房',
-      keeper: '麦穗',
+      keeper: '志村妙',
       stock: ['bread', 'roll', 'pie'],
       orders: [
         ['turnip', 2, 28, '试炉的萝卜面包', '想试一炉咸面包，得用两棵脆萝卜。'],
@@ -362,16 +383,31 @@ const PeachMarket = (() => {
         ['rose', 1, 21, '生日的花', '客人想给生日蛋糕配一枝粉蔷薇。'],
         ['hyacinth', 1, 26, '留给老朋友', '想送老朋友一枝风信子，配刚烤好的派。'],
       ],
-      hello: '来啦！今天的面包刚出炉。',
+      hello: ['阿银，今天的面包要加煎蛋吗？', '銀さん、今日はパンに卵焼きもつけますか？'],
       lines: [
-        '我试着把萝卜揉进面团里，烤出来比想象中还甜。',
-        '阿栗总说，桃子派要趁热吃。可我偏爱放凉后那层酥皮。',
-        '铃兰送的雏菊还开着呢。明天给她留个奶油卷吧。',
+        [
+          '新酵母可厉害了，面团自己把烤箱门顶开了。',
+          '新しい酵母、すごいのよ。生地が自分で窯の扉を開けたの。',
+          '阿妙，它是不是想逃？',
+          'お妙さん、それ逃げようとしてない？',
+        ],
+        [
+          '新八，你的爪印怎么跑到面包上去了？',
+          '新ちゃん、どうしてパンに足跡がついてるの？',
+          '那是他的验收章。',
+          '検品済みのハンコだ。',
+        ],
+        [
+          '门口那位先生今天又买了十袋面粉。',
+          '店の前の方、今日も小麦粉を十袋買ってくれたわ。',
+          '近藤家快能滑雪了。',
+          '近藤んち、もうスキーできるな。',
+        ],
       ],
     },
     florist: {
       name: '春芽花舍',
-      keeper: '铃兰',
+      keeper: '猿飞菖蒲',
       stock: ['daisy', 'rose', 'hyacinth'],
       orders: [
         ['bread', 1, 14, '迟到的早餐', '一早忙着扎花束，忘了吃早饭。'],
@@ -379,22 +415,52 @@ const PeachMarket = (() => {
         ['roll', 2, 34, '桥边的野餐', '约了朋友在桥边野餐，带两个奶油卷吧。'],
         ['pie', 1, 29, '花舍茶会', '下午有客人来喝茶，还差一份桃子派。'],
       ],
-      hello: '欢迎呀，来挑一枝花吧。',
+      hello: ['阿银！连花都朝这边转了！', '銀さん！　花までこっちを向いたわ！'],
       lines: [
-        '闻到了吗？是窗下那盆风信子，昨晚才开的。',
-        '麦穗总在第一炉面包出炉时来换花，那时街上还很安静。',
-        '萝卜开的小白花也很可爱。下回我想试试用它扎花束。',
+        [
+          '我摘下眼镜挑了半天，才发现那束花是你的头。',
+          '眼鏡を外して花を選んでたら、それ銀さんの頭だったの。',
+          '先把剪刀放下。',
+          'とりあえずハサミ置こうか。',
+        ],
+        [
+          '忍者送花，绝不会惊动收花的人。',
+          '忍びの花配達は、相手に気づかれないの。',
+          '所以我家屋梁上才有花瓶？',
+          'だからうちの梁に花瓶があるのか？',
+        ],
+        [
+          '神乐，别咬花束上的丝带！',
+          '神楽ちゃん、リボンをかじらないで！',
+          '算上丝带的钱吧。',
+          'リボン代もつけといて。',
+        ],
       ],
     },
     woodshop: {
       name: '松果木工坊',
-      keeper: '松伯',
+      keeper: '坂本辰马',
       stock: ['cup', 'duck'],
-      hello: '刚刨过的松木，闻着香吧？',
+      hello: ['啊哈哈哈！金时，想造艘船吗？', 'あっはっは！　金時、船でも造るかのう？'],
       lines: [
-        '小芹家的牛犊，最爱拿我的栅栏蹭痒。',
-        '桥边那只铜兔，以前可是我爹刻的木头兔。',
-        '茶屋的桂花茶，放进榉木杯里会多一点甜。',
+        [
+          '我给鸡舍画了张图。船帆用红的怎么样？',
+          '鶏小屋の図面じゃ。帆は赤でええかのう？',
+          '辰马，鸡舍不出海。',
+          '辰馬、鶏小屋は海に出ねえぞ。',
+        ],
+        [
+          '海上风浪大，还是这儿的木头稳当。',
+          '海は揺れるが、ここの木はしっかりしちょる。',
+          '那你怎么还晕船？',
+          'じゃあ、なんでまだ船酔いしてんだ？',
+        ],
+        [
+          '木鸭子要是卖得好，就组支船队！',
+          '木のアヒルが売れたら船団を組むぜよ！',
+          '先在洗脸盆里试航。',
+          'まず洗面器で試運転な。',
+        ],
       ],
       orders: [
         ['copper', 2, 17, '新柜门的铰链', '两块铜矿，够打一对铰链。'],
@@ -405,17 +471,32 @@ const PeachMarket = (() => {
     },
     teahouse: {
       name: '云岚茶屋',
-      keeper: '阿茗',
+      keeper: '登势',
       stock: ['tea', 'cake'],
-      hello: '刚温好的茶，坐下来歇歇吧。',
+      hello: ['阿银，茶还热着。账本也在。', '銀ちゃん、お茶は熱いよ。帳面もあるからね。'],
       lines: [
-        '我喜欢把桂花晒在竹匾上，香气能飘到花舍。',
-        '小石鱼吐出第十串水珠时，刚好可以出汤。',
-        '松伯刻的小鸭子，是店里最受欢迎的茶宠。',
+        [
+          '昨天欠的茶钱，今天先拿个笑话抵吧。',
+          '昨日のお茶代、今日は面白い話でまけてやるよ。',
+          '我们仨终于有工作了。',
+          '俺たち、就職しました。',
+        ],
+        [
+          '你不在的时候，神乐帮我看了会儿店。',
+          'あんたの留守に神楽が店番してくれてね。',
+          '团子还剩几个？',
+          '団子、いくつ残ってる？',
+        ],
+        [
+          '有空带新八来，我给他缝了块擦眼镜的布。',
+          '今度新八も連れといで。眼鏡拭きを縫ったよ。',
+          '婆婆，给我也留块擦汗的。',
+          'ばあさん、俺にも汗拭き頼むわ。',
+        ],
       ],
       orders: [
         ['milk', 1, 23, '鲜奶煮茶', '来一份鲜奶，今天试试奶茶。'],
-        ['cup', 1, 22, '新客的茶杯', '请松伯挑一只顺手的榉木杯。'],
+        ['cup', 1, 22, '新客的茶杯', '请坂本辰马挑一只顺手的榉木杯。'],
         ['daisy', 2, 18, '茶席上的春光', '两枝雏菊正好装点茶席。'],
         ['duck', 1, 35, '木雕茶宠', '想在茶盘旁放一只木雕小鸭。'],
       ],
@@ -550,15 +631,24 @@ const PeachMarket = (() => {
         (5 + j * 1.66) +
         '" r="3.32"/>',
     ).join('');
-  function fishIcon(body, fin, pattern) {
+  function fishIcon(body, fin, pattern, shape = 0) {
+    const outlines = [
+      'M6 16Q15 3 27 13L31 16Q26 25 15 23Q9 22 6 16Z',
+      'M6 16Q18 7 28 14L31 16Q23 23 6 17Z',
+      'M6 16Q14 -1 27 12L30 16Q18 34 6 16Z',
+    ];
     return (
       '<path fill="' +
       fin +
       '" d="M9 15L2 9L3 16L2 23L10 18M13 11L15 5L22 10M13 21L10 26L20 22"/>' +
       '<path fill="' +
       body +
-      '" d="M6 16Q15 3 27 13L31 16Q26 25 15 23Q9 22 6 16Z"/>' +
-      '<path fill="#fff4d9" stroke="none" d="M9 18Q16 21 29 16Q21 27 9 18Z"/>' +
+      '" d="' +
+      outlines[shape] +
+      '"/>' +
+      (shape === 1
+        ? '<path fill="none" stroke="#fff4d9" d="M13 17Q18 20 26 17"/>'
+        : '<path fill="#fff4d9" stroke="none" d="M9 18Q16 21 29 16Q21 27 9 18Z"/>') +
       pattern +
       '<path fill="none" d="M22 11Q19 16 22 21"/><circle cx="25" cy="14.5" r="1.45" fill="#3e2b24"/>'
     );
@@ -578,6 +668,23 @@ const PeachMarket = (() => {
     '#6a9e8f',
     '<path d="M9 16L20 14" stroke="#f44d61" stroke-width="2"/><path d="M12 13h1M16 11h1M16 17h1" stroke-width="1.7"/>',
   );
+  drawings.rod =
+    '<path d="M5 27Q15 6 26 4L20 10L7 29Z" fill="#b37534"/><path d="M26 4V22Q25 29 21 24L21 22" fill="none"/><circle cx="12" cy="22" r="4" fill="#ffc460"/><path d="M24 17h4v4h-4Z" fill="#ef6649"/>';
+  const markings = [
+    '<path d="M11 14l2 3m2-5 2 4" stroke="#644531" opacity=".6" stroke-width="2"/>',
+    '<path d="M11 16Q15 13 20 15" fill="none" stroke="#fdf2b2" stroke-width="2"/>',
+    '<path d="M11 16h1m3-4h1m1 5h1" stroke="#694534" stroke-width="2"/>',
+  ];
+  PeachFishing.ids.forEach((id, i) => {
+    const f = PeachFishing.species[id],
+      body = '#' + f.colour.toString(16).padStart(6, '0');
+    const shape = ['eel', 'loach', 'minnow', 'amethystFish', 'ayu', 'ricefish', 'chub'].includes(id)
+      ? 1
+      : ['lotus', 'bream', 'amber', 'pearl', 'star'].includes(id)
+        ? 2
+        : 0;
+    drawings[id] ??= fishIcon(body, f.rare ? '#f8bd4a' : body, markings[i % 3], shape);
+  });
   drawings.carrot =
     '<path fill="#70aa38" d="M18 10Q11 0 19 2L21 8Q24 -2 28 4L24 9Q33 6 30 13L21 15Z"/><path fill="#fa8c25" d="M3 29Q9 4 17 8Q27 10 24 18Q17 25 3 29Z"/><path stroke="#ba5119" d="M11 12l4 4m3 4l2 1M7 21l3 2"/>';
   drawings.tomato =
@@ -708,6 +815,7 @@ const PeachMarket = (() => {
         receipt.textContent = '未能存档，已取消';
         return;
       }
+      if (mode === 'workshop') window.peachMusic?.effect('forge');
       draw();
       receipt.textContent = text;
     }
@@ -855,6 +963,7 @@ const PeachMarket = (() => {
         ]);
         for (const id of PeachFishing.ids) {
           const fish = school.filter((f) => f.id === id);
+          if (!fish.length) continue;
           line(
             id,
             goods[id].name,
@@ -881,6 +990,7 @@ const PeachMarket = (() => {
         )
         .join('');
     function effect(id, level) {
+      if (id === 'rod') return '稀有鱼 ' + PeachFishing.chance(level) + '%';
       if (id === 'pick') return level ? '每采 ' + pickInterval(level) + ' 次 · 同矿 +1' : '每次 1 块';
       if (Object.hasOwn(handTools, id)) return ranges[level] + (id === 'can' ? '浇水' : '播种');
       if (!level) return '未安装';
@@ -962,7 +1072,7 @@ const PeachMarket = (() => {
           node('div', 'schematic', icon(id) + '<b>未安装</b>'),
           node('div', 'metals', requirements(s, w)),
         );
-        receipt.textContent = '铁匠铺 · 阿砚　' + s.fee + ' G';
+        receipt.textContent = '铁匠铺 · 高杉晋助　' + s.fee + ' G';
         return;
       }
       if (job.output) {
@@ -1057,7 +1167,7 @@ const PeachMarket = (() => {
       const { flock, day } = wallet();
       const hello =
         person.merchant === 'bakery' && flock.firstEgg === day
-          ? '捡到第一枚蛋啦？做个松软的蛋糕正合适！'
+          ? ['捡到第一枚蛋啦？做个松软的蛋糕正合适！', '初めての卵？ふわふわのケーキにぴったりだね！']
           : store.hello;
       speak(person, store.keeper, greeting ? hello : store.lines[person.line++ % store.lines.length]);
     }
@@ -1582,35 +1692,95 @@ const PeachMarket = (() => {
       }
       note.textContent = '铁匠铺 · 180 G + 铜矿 × 3';
     }
+    let waterTab, focusFish;
     function showFish() {
-      const { fish } = wallet();
-      const heading = document.createElement('div');
-      heading.className = 'noteHeading';
-      heading.innerHTML =
-        icon('dace') +
-        '<b>桃溪鱼谱</b><span>已发现 ' +
-        Object.keys(fish.book).length +
-        ' / ' +
-        PeachFishing.ids.length +
-        '</span>';
-      stock.append(heading);
-      for (const id of PeachFishing.ids) {
-        const entry = fish.book[id],
-          row = document.createElement('div');
-        row.className = 'goods fishRow' + (entry ? '' : ' mystery');
-        row.innerHTML =
-          icon(id) +
-          '<span>' +
-          (entry ? goods[id].name : '未发现') +
-          '<small>' +
-          (entry ? stamp(entry.first) + '初见 · 钓获 ' + entry.total + ' 尾' : '木桥南侧 · 溪边') +
-          '</small></span><strong>' +
-          (entry ? entry.best + ' cm' : '?') +
-          '</strong>';
-        stock.append(row);
+      const { fish, day, minutes, tools } = wallet();
+      const { waters, species, ids, periods, period } = PeachFishing;
+      const areas = Object.keys(waters),
+        time = period(minutes);
+      chooseTab(Object.values(waters), areas.indexOf(waterTab), (i) => {
+        waterTab = areas[i];
+        focusFish = null;
+      });
+      const now = PeachFishing.available(waterTab, day, minutes);
+      focusFish ??= now.find((id) => fish.book[id]) ?? now[0];
+      const grid = node('div', 'fishGrid');
+      const entry = node('div', 'fishDetail');
+      function selectFish(id) {
+        focusFish = id;
+        for (const cell of grid.children) cell.setAttribute('aria-pressed', String(cell.dataset.fish === id));
+        const f = species[id],
+          record = fish.book[id];
+        const hours =
+          f.times.length === 4
+            ? '全天'
+            : periods[f.times[0]].slice(0, 2) + '–' + periods[f.times.at(-1)].slice(-2) + ' 时';
+        entry.innerHTML =
+          '<b>' +
+          (f.rare ? '★ ' : '') +
+          (record ? f.name : '未发现') +
+          '</b><span>' +
+          (f.seasons.length === 4 ? '四季' : f.seasons) +
+          '　' +
+          hours +
+          '</span><small>' +
+          (record
+            ? stamp(record.first) + '初见 · ' + record.total + ' 尾 · 最大 ' + record.best + ' cm'
+            : now.includes(id)
+              ? '此刻出没'
+              : '此刻未出没') +
+          '</small>';
       }
+      for (const id of ids) {
+        const f = species[id];
+        if (f.water !== waterTab) continue;
+        const found = fish.book[id],
+          live = now.includes(id);
+        const name = found ? f.name : '未发现';
+        const cell = actionBtn(
+          icon(id) + '<span>' + (found ? name : '？') + '</span>' + (f.rare ? '<i>★</i>' : ''),
+          () => selectFish(id),
+          false,
+          'fishTile' + (found ? '' : ' mystery') + (live ? ' live' : ''),
+        );
+        cell.dataset.fish = id;
+        cell.setAttribute(
+          'aria-label',
+          name +
+            (f.rare ? ' · 稀有' : '') +
+            (live ? ' · 此刻出没' : '') +
+            ' · ' +
+            f.seasons +
+            ' · ' +
+            f.times,
+        );
+        grid.append(cell);
+      }
+      selectFish(focusFish);
+      stock.append(
+        node(
+          'div',
+          'fishNow',
+          '<span>' +
+            calendar(day).season +
+            ' · ' +
+            time +
+            '　<b>● 此刻出没</b></span><span>已发现 ' +
+            Object.keys(fish.book).length +
+            ' / ' +
+            ids.length +
+            '</span>',
+        ),
+        grid,
+        entry,
+      );
       receipt.textContent =
-        '今日免费饵 ' + (PeachFishing.allowance - fish.used) + ' / ' + PeachFishing.allowance;
+        '稀有鱼 ' +
+        PeachFishing.chance(tools.rod) +
+        '%　·　免费饵 ' +
+        (PeachFishing.allowance - fish.used) +
+        ' / ' +
+        PeachFishing.allowance;
     }
     function showPond() {
       const current = wallet(),
@@ -1656,14 +1826,6 @@ const PeachMarket = (() => {
         };
         return button;
       };
-      const choices = document.createElement('div');
-      choices.className = 'stockFish';
-      for (const id of PeachFishing.ids) {
-        const button = action('stock', id, '', !bag[id] || school.length >= PeachPasture.capacity);
-        button.innerHTML =
-          icon(id) + '<span>' + goods[id].name + '<small>放养 · 有 ' + bag[id] + '</small></span>';
-        choices.append(button);
-      }
       const feed = action(
         'feed',
         null,
@@ -1676,7 +1838,7 @@ const PeachMarket = (() => {
               : '今天已喂过',
         !hungry,
       );
-      stock.append(choices, feed);
+      stock.append(feed);
       for (const [i, f] of school.entries()) {
         const row = document.createElement('div');
         row.className = 'goods nursery';
@@ -1690,6 +1852,17 @@ const PeachMarket = (() => {
         row.append(action('net', i, f.age === 2 ? '收获 × 2' : '取回 × 1'));
         stock.append(row);
       }
+      if (school.length >= PeachPasture.capacity) return;
+      const choices = document.createElement('div');
+      choices.className = 'stockFish';
+      for (const id of PeachFishing.ids) {
+        if (!bag[id]) continue;
+        const button = action('stock', id, '');
+        button.innerHTML =
+          icon(id) + '<span>' + goods[id].name + '<small>放养 · 有 ' + bag[id] + '</small></span>';
+        choices.append(button);
+      }
+      if (choices.children.length) stock.append(choices);
     }
     function showMap() {
       const location = area();
@@ -1912,6 +2085,11 @@ const PeachMarket = (() => {
     }
     function page(value, greeting = false) {
       mode = value;
+      if (mode === 'fishbook') {
+        const here = area();
+        waterTab = Object.hasOwn(PeachFishing.waters, here) ? here : 'farm';
+        focusFish = null;
+      }
       dialog.dataset.page = mode;
       $('choices').hidden = !store || mode === 'estate';
       $('build').hidden = person?.merchant !== 'woodshop';
@@ -1931,11 +2109,37 @@ const PeachMarket = (() => {
           'calendar',
         ].includes(mode);
       $('noteTabs').hidden = !notes;
-      $('backBag').hidden = mode !== 'estate' || !person;
+      const smithTalk = mode === 'workshop' && person?.merchant === 'smithy';
+      $('backBag').hidden = !smithTalk && (mode !== 'estate' || !person);
       const back = $('backBag');
-      back.textContent = person?.service ? '交谈' : store ? '‹ 店铺' : '‹ 背包';
-      back.setAttribute('aria-label', person?.service ? '交谈' : store ? '返回店铺' : '返回背包');
+      back.textContent = smithTalk || person?.service ? '交谈' : store ? '‹ 店铺' : '‹ 背包';
+      back.setAttribute(
+        'aria-label',
+        smithTalk || person?.service ? '交谈' : store ? '返回店铺' : '返回背包',
+      );
       back.onclick = () => {
+        if (smithTalk) {
+          const smith = person;
+          close();
+          smith.wave = performance.now() / 1000;
+          smith.line ??= 0;
+          const lines = [
+            [
+              '银时，你那双握刀的手，改拿锄头了？',
+              '銀時、刀を握ってたその手で、今はクワかい？',
+              '一样要挥。这个能长出晚饭。',
+              '振るのは一緒だ。こっちは晩飯が育つ。',
+            ],
+            [
+              '给鱼竿打上紫晶，鱼会多看它两眼。',
+              '紫水晶の竿なら、魚も二度見するぜ。',
+              '但愿它们记得咬钩。',
+              '食いつくのも忘れずにな。',
+            ],
+          ];
+          speak({ ...smith, merchant: false }, '高杉晋助', lines[smith.line++ % lines.length]);
+          return;
+        }
         if (person?.service) {
           const resident = person;
           close();
@@ -2017,12 +2221,13 @@ const PeachMarket = (() => {
         device = 'can';
         dialog.dataset.kind = 'smithy';
         $('clerk').textContent = '铁匠铺';
-        $('storeName').textContent = '锻匠 · 阿砚';
+        $('storeName').textContent = '锻匠 · 高杉晋助';
       }
       if (initialPage === 'bait') {
         dialog.dataset.kind = 'stream';
-        $('clerk').textContent = '桃溪 · 木桥南岸';
-        $('storeName').textContent = '溪边垂钓';
+        const w = wallet();
+        $('clerk').textContent = calendar(w.day).season + ' · ' + PeachFishing.period(w.minutes);
+        $('storeName').textContent = PeachFishing.waters[area()] + '垂钓';
       }
       page(store ? 'chat' : initialPage, true);
       dialog.showModal();
@@ -2135,7 +2340,7 @@ const PeachMarket = (() => {
         if (k === PeachEstate.kinds.length) selectedRoom = wallet().estate.house.level;
         open(null, 'estate');
       },
-      workshop: () => open(null, 'workshop'),
+      workshop: (smith = null) => open(smith, 'workshop'),
       map: () => (dialog.open && mode === 'map' ? close() : open(null, 'map')),
       pond: () => open(null, 'pond'),
       chooseBait: () => open(null, 'bait'),
